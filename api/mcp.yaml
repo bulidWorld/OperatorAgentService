@@ -112,8 +112,8 @@ executionRules:
   query_pods:
   - 查询所有命名空间的 Pod；containerName 省略或为空时返回全部 Pod，否则按 Pod 中任一容器名称不区分大小写的子串匹配过滤。
   query_pod_details:
-  - 按 namespace 与 pod 精确查询 Pod，成功时以 EmbeddedResource 返回 Kubernetes API 完整 Pod JSON，包括资源元数据、规格定义和实际运行状态；URI 为 k8s:///namespaces/{namespace}/pods/{pod}，mimeType 为 application/json。structuredContent 同样返回完整 Pod 对象。
-  - Kubernetes API 返回 404 时通过 POD_NOT_FOUND 错误码表示对象不存在。
+  - 在所有命名空间中按 Pod 名称精确查询，成功时以 EmbeddedResource 返回 Kubernetes API 完整 Pod JSON，包括资源元数据、规格定义和实际运行状态；URI 为 k8s:///namespaces/{namespace}/pods/{pod}，mimeType 为 application/json。structuredContent 同样返回完整 Pod 对象。
+  - 无匹配时返回 POD_NOT_FOUND；多个命名空间存在同名 Pod 时返回 INVALID_PARAMS 并列出匹配的命名空间。
   restart_pod:
   - 本工具通过删除指定 Pod 触发重启；调用时使用具备 mcp:restart 权限的身份。
   - 服务验证调用者工具权限，并使用 Kubernetes UID precondition 保护同名重建的 Pod。
@@ -454,17 +454,14 @@ tools:
         riskLevel: low
         approvalMode: none
 - name: query_pod_details
-  description: 资源对象详情，包含资源元数据、规格定义和实际运行状态。
+  description: 按 Pod 名称跨命名空间查询完整详情，包含资源元数据、规格定义和实际运行状态。
   inputSchema:
     type: object
     properties:
-      namespace:
-        type: string
-        minLength: 1
       pod:
         type: string
         minLength: 1
-    required: [namespace, pod]
+    required: [pod]
     additionalProperties: false
   outputSchema:
     type: object

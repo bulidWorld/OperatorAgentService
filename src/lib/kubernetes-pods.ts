@@ -111,17 +111,20 @@ export async function getPods(input: { containerName?: string }) {
   return { total: pods.length, pods };
 }
 
+type PodDetails = Record<string, unknown> & {
+  metadata: { name: string; namespace: string };
+};
+
 /**
- * 查询指定命名空间中 Pod 的完整 Kubernetes API 对象。
- * @param input.namespace Kubernetes 命名空间。
+ * 按 Pod 名称跨命名空间查询完整 Kubernetes API 对象。
  * @param input.pod Pod 名称。
  * @returns Kubernetes API 返回的 Pod 对象。
- * @throws 参数格式无效、Pod 不存在、API 请求失败或响应 JSON 无效时抛出错误。
+ * @throws 参数格式无效、Pod 不存在或同名、API 请求失败或响应 JSON 无效时抛出错误。
  */
-export async function getPodDetails(input: { namespace: string; pod: string }) {
-  const { namespace, pod } = input;
-  if (![namespace, pod].every((value) => /^[a-zA-Z0-9_.-]+$/.test(value)))
-    throw Object.assign(new Error("namespace 或 pod 参数格式无效"), {
+export async function getPodDetails(input: { pod: string }) {
+  const { pod } = input;
+  if (!/^[a-zA-Z0-9_.-]+$/.test(pod))
+    throw Object.assign(new Error("pod 参数格式无效"), {
       code: "INVALID_PARAMS",
     });
   const host = process.env.KUBERNETES_SERVICE_HOST;
@@ -136,15 +139,15 @@ export async function getPodDetails(input: { namespace: string; pod: string }) {
     readFile(`${SERVICE_ACCOUNT_DIR}/token`, "utf8"),
     readFile(`${SERVICE_ACCOUNT_DIR}/ca.crt`),
   ]);
-  const path = `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}`;
+  const query = new URLSearchParams({ fieldSelector: `metadata.name=${pod}` });
+  const path = `/api/v1/pods?${query}`;
   const finishLog = beginHttpLog({
     method: "GET",
     path,
     operation: "Kubernetes Pod 详情查询",
-    namespace,
     pod,
   });
-  return new Promise<Record<string, unknown>>((resolve, reject) => {
+  const items = await new Promise<PodDetails[]>((resolve, reject) => {
     const req = httpsRequest(
       {
         hostname,
@@ -170,20 +173,22 @@ export async function getPodDetails(input: { namespace: string; pod: string }) {
               if (typeof apiError.message === "string")
                 message = apiError.message;
             } catch {
-              /* Keep the status based error. */
+              /* 解析失败时保留 HTTP 状态错误。 */
             }
             const error = Object.assign(new Error(message), {
-              code: status === 404 ? "POD_NOT_FOUND" : "UPSTREAM_ERROR",
+              code: "UPSTREAM_ERROR",
             });
             finishLog(status, error);
             return reject(error);
           }
           try {
-            const result: unknown = JSON.parse(body);
-            if (!result || typeof result !== "object" || Array.isArray(result))
-              throw new Error();
+            const result = JSON.parse(body) as { items?: PodDetails[] };
+            if (!Array.isArray(result?.items) || result.items.some(
+              (item) => item?.metadata?.name !== pod ||
+                typeof item.metadata.namespace !== "string" || !item.metadata.namespace,
+            )) throw new Error();
             finishLog(status);
-            resolve(result as Record<string, unknown>);
+            resolve(result.items);
           } catch {
             const error = new Error("Kubernetes API 返回了无效 JSON");
             finishLog(status, error);
@@ -205,4 +210,20 @@ export async function getPodDetails(input: { namespace: string; pod: string }) {
     });
     req.end();
   });
+
+  // Pod 名称只在命名空间内唯一，多个匹配时避免选错资源。
+  if (items.length > 1) {
+    const namespaces = items.map((item) => item.metadata.namespace).sort().join("、");
+    throw Object.assign(new Error(`Pod "${pod}" 在多个命名空间中存在：${namespaces}`), {
+      code: "INVALID_PARAMS",
+    });
+  }
+  const [match] = items;
+  if (!match) {
+    throw Object.assign(new Error(`所有命名空间中均未找到 Pod "${pod}"`), {
+      code: "POD_NOT_FOUND",
+    });
+  }
+  // 列表项可能省略类型元数据，补齐详情响应原有的顶层字段。
+  return { apiVersion: "v1", kind: "Pod", ...match };
 }

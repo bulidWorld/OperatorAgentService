@@ -556,14 +556,14 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
             };
           }
           if (tool.name === "query_pod_details") {
-            const podArgs = args as Parameters<typeof getPodDetails>[0];
+            const { metadata } = result as Awaited<ReturnType<typeof getPodDetails>>;
             return {
               content: [
                 {
                   type: "resource" as const,
                   resource: {
                     type: "text" as const,
-                    uri: `k8s:///namespaces/${encodeURIComponent(podArgs.namespace)}/pods/${encodeURIComponent(podArgs.pod)}`,
+                    uri: `k8s:///namespaces/${encodeURIComponent(metadata.namespace)}/pods/${encodeURIComponent(metadata.name)}`,
                     mimeType: "application/json",
                     text: serialized,
                   },

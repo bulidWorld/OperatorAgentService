@@ -6,9 +6,9 @@ import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 import Ajv from "ajv";
 
-test("query_pod_details follows its advertised success and not-found contracts", async (t) => {
+test("query_pod_details follows its advertised cross-namespace search contract", async (t) => {
   const token = "pod-details-regression-test-token";
-  const namespace = "default";
+  const namespace = "langfuse";
   const pod = "web-0";
   const podDetails = {
     apiVersion: "v1",
@@ -18,7 +18,7 @@ test("query_pod_details follows its advertised success and not-found contracts",
     status: { phase: "Running" },
   };
 
-  const podPath = `/api/v1/namespaces/${namespace}/pods/${pod}`;
+  const podPath = `/api/v1/pods?fieldSelector=metadata.name%3D${pod}`;
   const originalEnv = process.env;
   process.env = {
     ...originalEnv,
@@ -41,7 +41,7 @@ test("query_pod_details follows its advertised success and not-found contracts",
       return Promise.resolve(Buffer.from("test-ca"));
     return readFile(...args);
   });
-  let upstreamStatus = 200;
+  let items = [podDetails];
   const upstream = t.mock.method(
     https,
     "request",
@@ -59,9 +59,9 @@ test("query_pod_details follows its advertised success and not-found contracts",
  * @returns 执行结果。
  */
                 end() {
-          const response = Object.assign(new EventEmitter(), { statusCode: upstreamStatus });
+          const response = Object.assign(new EventEmitter(), { statusCode: 200 });
           onResponse(response);
-          const body = upstreamStatus === 404 ? { message: "Pod not found" } : podDetails;
+          const body = { items };
           response.emit("data", Buffer.from(JSON.stringify(body)));
           response.emit("end");
         },
@@ -97,10 +97,12 @@ test("query_pod_details follows its advertised success and not-found contracts",
   const { tools } = await send("tools/list");
   const definition = tools.find((tool: { name: string }) => tool.name === "query_pod_details");
   assert.ok(definition?.outputSchema);
+  assert.deepEqual(definition.inputSchema.required, ["pod"]);
+  assert.equal(definition.inputSchema.properties.namespace, undefined);
 
   const result = await send("tools/call", {
     name: "query_pod_details",
-    arguments: { namespace, pod },
+    arguments: { pod },
   });
   assert.equal(upstream.mock.callCount(), 1);
   assert.equal(result.isError, false);
@@ -115,10 +117,10 @@ test("query_pod_details follows its advertised success and not-found contracts",
     },
   }]);
 
-  upstreamStatus = 404;
+  items = [];
   const failure = await send("tools/call", {
     name: "query_pod_details",
-    arguments: { namespace, pod },
+    arguments: { pod },
   });
   assert.equal(upstream.mock.callCount(), 2);
   assert.equal(failure.isError, false);
@@ -128,4 +130,12 @@ test("query_pod_details follows its advertised success and not-found contracts",
     type: "text",
     text: JSON.stringify(failure.structuredContent),
   }]);
+
+  items = [podDetails, { ...podDetails, metadata: { ...podDetails.metadata, namespace: "default" } }];
+  const ambiguous = await send("tools/call", {
+    name: "query_pod_details",
+    arguments: { pod },
+  });
+  assert.equal(ambiguous.structuredContent.code, "INVALID_PARAMS");
+  assert.match(ambiguous.structuredContent.errorMessage, /default、langfuse/);
 });
