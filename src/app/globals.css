@@ -1219,7 +1219,7 @@ footer > span:first-child {
 .fault-agent-history { position: fixed; z-index: 900; inset: 0 0 0 auto; display: flex; width: min(100%, 480px); height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; border-left: 1px solid #e1e9ef; background: #fff; box-shadow: -12px 0 40px rgba(23, 48, 69, .16); animation: diagnostic-drawer-in .22s ease-out; }
 .fault-agent-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #eaf0f4; }
 .fault-agent-history-heading h2 { color: #26394e; font-size: 16px; }
-.fault-agent-history-content { display: block; flex: 1 1 0; min-width: 0; min-height: 0; padding: 16px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.fault-agent-history-content { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; padding: 16px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .fault-agent-history-content > * + * { margin-top: 12px; }
 .fault-agent-history-content .activity-run-meta code { min-width: 0; overflow-wrap: anywhere; }
 .fault-agent-history-content .activity-run-meta span { min-width: 0; }
@@ -1240,6 +1240,7 @@ footer > span:first-child {
 .fault-agent-reply-heading > span:last-child { margin-left: auto; color: #91a0ad; font-size: 11px; }
 .fault-agent-avatar { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 1px solid #d6eee6; border-radius: 10px; background: #eff9f5; color: #19876f; }
 :is(.fault-agent-reply, .fault-agent-history-content) .activity-timeline { margin: 0; box-shadow: none; background: #fbfcfd; border-radius: 12px; }
+.fault-agent-history-content .activity-timeline { flex: 0 0 auto; }
 :is(.fault-agent-reply, .fault-agent-history-content) .activity-timeline-heading { cursor: pointer; list-style: none; padding: 13px 16px; }
 :is(.fault-agent-reply, .fault-agent-history-content) .activity-timeline-heading::-webkit-details-marker { display: none; }
 :is(.fault-agent-reply, .fault-agent-history-content) .activity-timeline-heading::after { content: "⌄"; color: #8291a0; font-size: 16px; transition: transform .18s ease; }

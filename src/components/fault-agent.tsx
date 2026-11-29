@@ -720,7 +720,7 @@ export default function FaultAgent() {
                   sync={sync}
                   toolResults={toolResults}
                   messageText={messageText}
-                  expanded={historyExpandedRuns[activity.run.runId] ?? (index === 0 || activity.run.status === "awaiting_approval" || activity.run.status === "running")}
+                  expanded={historyExpandedRuns[activity.run.runId] ?? index === 0}
                   onExpandedChange={(expanded) => setHistoryExpandedRuns((current) => ({ ...current, [activity.run.runId]: expanded }))}
                 />
                 );
