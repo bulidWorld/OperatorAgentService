@@ -12,12 +12,31 @@ import type {
   ApprovalRequest,
 } from "@/lib/approval";
 import { parseApprovalRequest, validateApprovalDecision } from "@/lib/approval";
-import { isStepOutput, parseAgentRunActivity, reduceActivityDelta, reduceActivitySnapshot, type AgentRunEvent, type AgentRunActivity, type ActivitySyncState } from "@/lib/activity";
+import { isStepOutput, parseAgentRunActivity, reduceActivityDelta, reduceActivitySnapshot, type AgentRunEvent, type AgentRunActivity, type ActivitySyncFailure, type ActivitySyncState } from "@/lib/activity";
 import { useRef } from "react";
 import { appendMessageText, storeToolResult } from "@/lib/activity-details";
 
 type ArtifactPart = { data?: unknown; text?: string; raw?: string; url?: string; filename?: string; mediaType?: string };
 type ArtifactUpdate = { taskId: string; artifact: { artifactId?: string; name?: string; description?: string; parts: ArtifactPart[] } };
+
+/** 在浏览器控制台记录活动同步失败原因及关联标识。
+ * @param event 失败阶段对应的事件类型。
+ * @param messageId 活动消息标识。
+ * @param failure reducer 返回的失败原因。
+ * @returns 无返回值。
+ */
+function logActivitySyncFailure(event: string, messageId: string, failure: ActivitySyncFailure) {
+  console.warn(JSON.stringify({
+    timestamp: new Date().toISOString(),
+    level: "WARN",
+    log_type: "business",
+    event: `activity.sync.${event}.failed`,
+    messageId,
+    reason: failure.reason,
+    detail: failure.detail,
+    message: `活动同步失败：${failure.reason}${failure.detail ? `，${failure.detail}` : ""}`,
+  }));
+}
 
 /**
  * 校验 A2A 产物更新事件载荷。
@@ -184,6 +203,7 @@ function useAgentActivity(agent: ReturnType<typeof useAgent>["agent"], isReady: 
         if (event.activityType !== "agent_run") return;
         const previous = snapshots.get(event.messageId);
         const result = reduceActivitySnapshot(previous?.activity ?? null, event, previous?.sync ?? "ready");
+        if (result.failure) logActivitySyncFailure("snapshot", event.messageId, result.failure);
         snapshots.set(event.messageId, result);
         save(result.activity, result.sync);
       },
@@ -193,6 +213,8 @@ function useAgentActivity(agent: ReturnType<typeof useAgent>["agent"], isReady: 
         const previous = snapshots.get(event.messageId);
         const baseline = previous?.activity ?? activityMessage ?? null;
         const result = reduceActivityDelta(baseline, event, previous?.sync ?? "ready");
+        if (result.failure && result.failure.reason !== "already_out_of_sync")
+          logActivitySyncFailure("delta", event.messageId, result.failure);
         snapshots.set(event.messageId, result);
         save(result.activity, result.sync);
       },

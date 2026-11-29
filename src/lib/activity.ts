@@ -144,6 +144,11 @@ export type AgentRunActivity = {
 };
 
 export type ActivitySyncState = "ready" | "needs_snapshot";
+/** 活动同步失败的诊断信息。 */
+export type ActivitySyncFailure = {
+  reason: "baseline_missing" | "message_id_mismatch" | "already_out_of_sync" | "patch_failed" | "invalid_activity" | "invalid_snapshot";
+  detail?: string;
+};
 
 /**
  * 判断输入是否为非数组对象。
@@ -543,7 +548,7 @@ export function reduceActivitySnapshot(
   current: ActivityMessage | null,
   event: ActivitySnapshotEvent,
   sync: ActivitySyncState = "ready",
-): { activity: ActivityMessage | null; sync: ActivitySyncState } {
+): { activity: ActivityMessage | null; sync: ActivitySyncState; failure?: ActivitySyncFailure } {
   if (event.activityType !== "agent_run") return { activity: current, sync };
   // A non-replacing snapshot is informational only; it must not change either
   // the content or synchronization state of the current activity.
@@ -555,9 +560,11 @@ export function reduceActivitySnapshot(
     content: structuredClone(event.content),
     ...(event.subagentRunId ? { subagentRunId: event.subagentRunId } : {}),
   };
+  const valid = parseAgentRunActivity(activity.content);
   return {
     activity,
-    sync: parseAgentRunActivity(activity.content) ? "ready" : "needs_snapshot",
+    sync: valid ? "ready" : "needs_snapshot",
+    ...(!valid ? { failure: { reason: "invalid_snapshot" as const, detail: "快照内容不符合 agent_run 活动结构" } } : {}),
   };
 }
 
@@ -572,20 +579,20 @@ export function reduceActivityDelta(
   current: ActivityMessage | null,
   event: ActivityDeltaEvent,
   sync: ActivitySyncState,
-): { activity: ActivityMessage | null; sync: ActivitySyncState } {
+): { activity: ActivityMessage | null; sync: ActivitySyncState; failure?: ActivitySyncFailure } {
   if (event.activityType !== "agent_run") return { activity: current, sync };
-  if (
-    !current ||
-    current.id !== event.messageId ||
-    current.activityType !== event.activityType ||
-    sync === "needs_snapshot"
-  )
-    return { activity: current, sync: "needs_snapshot" };
+  if (!current)
+    return { activity: current, sync: "needs_snapshot", failure: { reason: "baseline_missing", detail: "本地没有对应活动快照" } };
+  if (current.id !== event.messageId || current.activityType !== event.activityType)
+    return { activity: current, sync: "needs_snapshot", failure: { reason: "message_id_mismatch", detail: `当前活动 ID=${current.id}，事件活动 ID=${event.messageId}` } };
+  if (sync === "needs_snapshot")
+    return { activity: current, sync: "needs_snapshot", failure: { reason: "already_out_of_sync", detail: "此前增量已失败，等待完整快照恢复" } };
   try {
     const content = applyActivityPatch(current.content, event.patch);
-    if (!parseAgentRunActivity(content)) throw new Error("活动数据结构无效");
+    if (!parseAgentRunActivity(content))
+      return { activity: current, sync: "needs_snapshot", failure: { reason: "invalid_activity", detail: "应用增量后活动数据结构无效" } };
     return { activity: { ...current, content }, sync: "ready" };
-  } catch {
-    return { activity: current, sync: "needs_snapshot" };
+  } catch (error) {
+    return { activity: current, sync: "needs_snapshot", failure: { reason: "patch_failed", detail: error instanceof Error ? error.message : String(error) } };
   }
 }
