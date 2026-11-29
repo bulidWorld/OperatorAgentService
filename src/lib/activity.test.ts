@@ -244,6 +244,79 @@ test("v2 mode selection stays synchronized through completion and the next step"
 });
 
 /**
+ * 验证用户提供的审批恢复事件流可以应用 v2 工具活动增量。
+ * @returns 无返回值；断言失败时由测试框架报告错误。
+ */
+test("the supplied v2 handoff activity stream stays synchronized", () => {
+  const messageId = "b8a7e07f-abb8-4c30-8697-afda0e09f7fd:agent_run";
+  const event = {
+    id: "tool_execution-774bebdbf184405f998c39cebcfb5ed6",
+    sequence: 1,
+    type: "tool_execution",
+    title: "analyze_pod_issue",
+    status: "running",
+    startedAt: "2026-11-29T03:34:52.148Z",
+    updatedAt: "2026-11-29T03:34:52.148Z",
+    finishedAt: null,
+    input: {},
+    output: null,
+    error: null,
+    tool: { name: "analyze_pod_issue", server: "a2a-agent" },
+    correlation: { toolCallId: "handoff:d2599418-724c-4133-970f-ecbf720507a7" },
+  };
+  const streamSnapshot: ActivitySnapshotEvent = {
+    type: EventType.ACTIVITY_SNAPSHOT,
+    timestamp: 1795923292140,
+    messageId,
+    activityType: "agent_run",
+    content: {
+      schemaVersion: 2,
+      run: {
+        runId: "d2599418-724c-4133-970f-ecbf720507a7",
+        threadId: "b8a7e07f-abb8-4c30-8697-afda0e09f7fd",
+        status: "running",
+        startedAt: "2026-11-29T03:34:52.094Z",
+        updatedAt: "2026-11-29T03:34:52.094Z",
+        finishedAt: null,
+        error: null,
+      },
+      events: [],
+    },
+  };
+  const startedDelta: ActivityDeltaEvent = {
+    type: EventType.ACTIVITY_DELTA,
+    timestamp: 1795923292148,
+    messageId,
+    activityType: "agent_run",
+    patch: [
+      { op: "add", path: "/events/-", value: event },
+      { op: "replace", path: "/run/updatedAt", value: "2026-11-29T03:34:52.148Z" },
+    ],
+  };
+  const completedDelta: ActivityDeltaEvent = {
+    type: EventType.ACTIVITY_DELTA,
+    timestamp: 1795923292188,
+    messageId,
+    activityType: "agent_run",
+    patch: [
+      { op: "replace", path: "/events/0/status", value: "completed" },
+      { op: "replace", path: "/events/0/finishedAt", value: "2026-11-29T03:34:52.188Z" },
+      { op: "replace", path: "/events/0/output", value: null },
+      { op: "replace", path: "/events/0/updatedAt", value: "2026-11-29T03:34:52.188Z" },
+      { op: "replace", path: "/run/updatedAt", value: "2026-11-29T03:34:52.188Z" },
+    ],
+  };
+
+  let state = reduceActivitySnapshot(null, streamSnapshot);
+  assert.equal(state.sync, "ready");
+  state = reduceActivityDelta(state.activity, startedDelta, state.sync);
+  assert.equal(state.sync, "ready");
+  state = reduceActivityDelta(state.activity, completedDelta, state.sync);
+  assert.equal(state.sync, "ready");
+  assert.equal(parseAgentRunActivity(state.activity?.content)?.events[0].status, "completed");
+});
+
+/**
  * 验证未知事件类型不展示，且补丁仍按原始数组索引更新。
  * @returns 无返回值；断言失败时由测试框架报告错误。
  */

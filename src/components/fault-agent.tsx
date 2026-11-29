@@ -115,6 +115,7 @@ function ArtifactLinks({ artifacts }: { artifacts: ArtifactUpdate[] }) {
 function useAgentActivity(agent: ReturnType<typeof useAgent>["agent"], isReady: boolean) {
   const [runUsers, setRunUsers] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, string>>({});
+  const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [failedRuns, setFailedRuns] = useState<Record<string, boolean>>({});
   const [activities, setActivities] = useState<Record<string, { activity: AgentRunActivity; sync: ActivitySyncState }>>({});
   const [toolResults, setToolResults] = useState<Record<string, unknown>>({});
@@ -129,6 +130,7 @@ function useAgentActivity(agent: ReturnType<typeof useAgent>["agent"], isReady: 
     setActivities({});
     setRunUsers({});
     setResults({});
+    setRunErrors({});
     setFailedRuns({});
     setToolResults({});
     setMessageText({});
@@ -180,9 +182,12 @@ function useAgentActivity(agent: ReturnType<typeof useAgent>["agent"], isReady: 
           setResults((current) => ({ ...current, [event.runId]: text }));
         }
       },
-      onRunErrorEvent: () => {
+      onRunErrorEvent: ({ event }) => {
         const runId = activeRunId.current;
-        if (runId) setFailedRuns((current) => ({ ...current, [runId]: true }));
+        if (runId) {
+          setFailedRuns((current) => ({ ...current, [runId]: true }));
+          setRunErrors((current) => ({ ...current, [runId]: event.message }));
+        }
       },
       onMessagesSnapshotEvent: ({ event }) => hydrate(event.messages),
       onTextMessageContentEvent: ({ event, textMessageBuffer }) => {
@@ -222,7 +227,7 @@ function useAgentActivity(agent: ReturnType<typeof useAgent>["agent"], isReady: 
     return () => subscription.unsubscribe();
   }, [agent, isReady, agent.threadId]);
 
-  return { activities, runUsers, results, failedRuns, toolResults, messageText, artifactUpdates };
+  return { activities, runUsers, results, runErrors, failedRuns, toolResults, messageText, artifactUpdates };
 }
 
 const statusLabels: Record<string, string> = {
@@ -629,7 +634,7 @@ const approvalOpener: { current: ((event: AgentRunEvent) => void) | null } = { c
  */
 export default function FaultAgent() {
   const { agent, isReady } = useAgent();
-  const { activities, runUsers, results, failedRuns, toolResults, messageText, artifactUpdates } = useAgentActivity(agent, isReady);
+  const { activities, runUsers, results, runErrors, failedRuns, toolResults, messageText, artifactUpdates } = useAgentActivity(agent, isReady);
   const [expandedRuns, setExpandedRuns] = useState<Record<string, boolean>>({});
   const [historyExpandedRuns, setHistoryExpandedRuns] = useState<Record<string, boolean>>({});
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -728,7 +733,7 @@ export default function FaultAgent() {
           chatView={FaultAgentChatView}
           labels={{ chatInputPlaceholder: "例如：production/payment-api 最近有哪些故障？" }}
           messageView={{ children: ({ messages }) => {
-            const turns = buildFaultAgentTurns(messages, activities, runUsers, results, failedRuns);
+            const turns = buildFaultAgentTurns(messages, activities, runUsers, results, failedRuns, runErrors);
             return <div className="fault-agent-conversation">
               {!turns.length && <div className="fault-agent-welcome"><span className="fault-agent-welcome-icon"><Bot size={28} /></span><h3>从一个问题开始排查</h3><p>描述故障现象，或询问近期告警与资源瓶颈。<br />执行过程和分析结果会按轮次保留在这里。</p></div>}
               {turns.map((turn, index) => <section className="fault-agent-turn" key={turn.user.id} aria-label={`第 ${index + 1} 轮对话`}>

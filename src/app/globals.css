@@ -1216,10 +1216,10 @@ footer > span:first-child {
 .fault-agent-history-button { display: inline-grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; padding: 0; border: 1px solid #e1e9ef; border-radius: 8px; background: #fff; color: #526b81; cursor: pointer; }
 .fault-agent-history-button:hover, .fault-agent-history-button[aria-expanded="true"] { border-color: #c7ded8; background: #eff9f5; color: #19876f; }
 .fault-agent-history-button:focus-visible { outline: 2px solid #19876f; outline-offset: 2px; }
-.fault-agent-history { position: fixed; z-index: 900; inset: 0 0 0 auto; display: flex; width: min(100%, 480px); flex-direction: column; border-left: 1px solid #e1e9ef; background: #fff; box-shadow: -12px 0 40px rgba(23, 48, 69, .16); animation: diagnostic-drawer-in .22s ease-out; }
+.fault-agent-history { position: fixed; z-index: 900; inset: 0 0 0 auto; display: flex; width: min(100%, 480px); height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; border-left: 1px solid #e1e9ef; background: #fff; box-shadow: -12px 0 40px rgba(23, 48, 69, .16); animation: diagnostic-drawer-in .22s ease-out; }
 .fault-agent-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #eaf0f4; }
 .fault-agent-history-heading h2 { color: #26394e; font-size: 16px; }
-.fault-agent-history-content { display: grid; min-height: 0; align-content: start; gap: 12px; padding: 16px; overflow: auto; overscroll-behavior: contain; }
+.fault-agent-history-content { display: grid; flex: 1 1 auto; min-height: 0; align-content: start; gap: 12px; padding: 16px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .fault-agent-history-content .activity-run-meta code { min-width: 0; overflow-wrap: anywhere; }
 .fault-agent-history-content .activity-run-meta span { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .fault-agent-history { animation: none; } }

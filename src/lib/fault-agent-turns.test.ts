@@ -30,16 +30,17 @@ test("uses RUN_FINISHED.result as the reply even when assistant messages are pre
   assert.equal(turns[0].reply, "最终结论");
 });
 
-test("marks the turn failed without using RUN_ERROR as the reply", () => {
+test("shows RUN_ERROR message in the reply while marking the turn failed", () => {
   const turns = buildFaultAgentTurns(
     [{ id: "u1", role: "user", content: "排查" }],
     {},
     { r1: "u1" },
     {},
     { r1: true },
+    { r1: "Task 68f791e9-74c3-42b8-a4c0-843830114ef2 is already in a terminal state." },
   );
 
-  assert.equal(turns[0].reply, "");
+  assert.equal(turns[0].reply, "Task 68f791e9-74c3-42b8-a4c0-843830114ef2 is already in a terminal state.");
   assert.equal(turns[0].failed, true);
 });
 

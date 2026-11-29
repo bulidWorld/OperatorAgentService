@@ -10,6 +10,7 @@ type RunEntry = { activity: AgentRunActivity; sync: ActivitySyncState };
  * @param activities 按运行编号索引的活动及其同步状态。
  * @param results 按运行编号索引的最终回复。
  * @param failedRuns 按运行编号索引的失败说明。
+ * @param runErrors 按运行编号索引的运行错误文本。
  * @param owners 按运行编号记录所属用户消息编号。
  * @returns 按会话顺序排列的用户轮次及其运行信息。
  */
@@ -19,6 +20,7 @@ export function buildFaultAgentTurns(
   runUsers: Record<string, string>,
   results: Record<string, string>,
   failedRuns: Record<string, boolean> = {},
+  runErrors: Record<string, string> = {},
 ) {
   const turns: Array<{ user: { id: string; content: string }; runs: RunEntry[]; reply: string; failed: boolean }> = [];
   const owners = { ...runUsers };
@@ -43,6 +45,10 @@ export function buildFaultAgentTurns(
   for (const [runId, failed] of Object.entries(failedRuns)) {
     const turn = turns.find((item) => item.user.id === owners[runId]);
     if (turn && failed) turn.failed = true;
+  }
+  for (const [runId, error] of Object.entries(runErrors)) {
+    const turn = turns.find((item) => item.user.id === owners[runId]);
+    if (turn && error.trim() && !turn.reply.trim()) turn.reply = error;
   }
   return turns;
 }
