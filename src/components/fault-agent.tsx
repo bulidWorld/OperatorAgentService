@@ -658,13 +658,6 @@ export default function FaultAgent() {
     historyTrigger.current = null;
   }
 
-  const historyRuns = Object.values(activities).sort((a, b) =>
-    Date.parse(b.activity.run.startedAt) - Date.parse(a.activity.run.startedAt),
-  );
-  // 跨运行按步骤开始时间选取最近三条；时间相同的步骤按序号倒序选择。
-  const recentEvents = new Set(historyRuns.flatMap(({ activity }) => activity.events)
-    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || b.sequence - a.sequence)
-    .slice(0, 3));
     /**
  * 执行 openApproval 相关处理。
  * @param event event 参数。
@@ -742,7 +735,10 @@ export default function FaultAgent() {
                   <div className="fault-agent-reply-heading"><span className="fault-agent-avatar"><Bot size={17} /></span><b>故障分析助手</b><span>第 {index + 1} 轮</span></div>
                   {turn.runs.map(({ activity, sync }) => {
                     const runId = activity.run.runId;
-                    if (activity.events.length && !activity.events.some((event) => recentEvents.has(event))) return null;
+                    // 每条运行记录独立选取最近三步，保留历史轮次的时间线入口。
+                    const recentEvents = new Set([...activity.events]
+                      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || b.sequence - a.sequence)
+                      .slice(0, 3));
                     return (
                       <ActivityTimeline
                         key={runId}

@@ -8,7 +8,6 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { getStoredAlertDetails, getStoredAlerts } from "../kubernetes-events";
-import { getPodLogs } from "../kubernetes-logs";
 import { getPodDetails, getPods } from "../kubernetes-pods";
 import {
   query as queryPrometheus,
@@ -31,7 +30,6 @@ const TOOL_SCOPES: Record<string, string> = {
   query_alerts: "mcp:read",
   query_promql: "mcp:read",
   query_alert_details: "mcp:read",
-  query_pod_logs: "mcp:read",
   query_pods: "mcp:read",
   query_pod_details: "mcp:read",
   restart_pod: "mcp:restart",
@@ -261,8 +259,6 @@ async function execute(
         return { found: false, id: args.id, message: "未找到该告警记录" };
       return { found: true, ...detail };
     }
-    case "query_pod_logs":
-      return getPodLogs(args as Parameters<typeof getPodLogs>[0]);
     case "query_pods":
       return getPods(args as Parameters<typeof getPods>[0]);
     case "query_pod_details":
@@ -537,24 +533,6 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
             tool: tool.name,
             durationMs: Date.now() - startedAt,
           });
-          if (tool.name === "query_pod_logs") {
-            const podLogs = result as Awaited<ReturnType<typeof getPodLogs>>;
-            return {
-              content: [
-                {
-                  type: "resource" as const,
-                  resource: {
-                    type: "text" as const,
-                    uri: `log:///k8s/${podLogs.namespace}/${podLogs.pod}.log`,
-                    mimeType: "text/plain; charset=utf-8",
-                    text: podLogs.logs,
-                  },
-                },
-              ],
-              structuredContent: podLogs,
-              isError: false,
-            };
-          }
           if (tool.name === "query_pod_details") {
             const { metadata } = result as Awaited<ReturnType<typeof getPodDetails>>;
             return {

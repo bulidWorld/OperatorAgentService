@@ -69,7 +69,6 @@ const toolLabels: Record<string, string> = {
   query_alert_details: "查询告警详情",
   query_alerts: "查询相关告警",
   query_promql: "查询监控指标",
-  query_pod_logs: "读取 Pod 日志",
   request_pod_restart_approval: "申请重启 Pod 审批",
 };
 

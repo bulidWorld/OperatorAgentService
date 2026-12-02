@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 import Ajv from "ajv";
 
-test("query_pod_details follows its advertised cross-namespace search contract", async (t) => {
+test("Pod MCP tools follow their advertised output schemas", async (t) => {
   const token = "pod-details-regression-test-token";
   const namespace = "langfuse";
   const pod = "web-0";
@@ -59,10 +59,12 @@ test("query_pod_details follows its advertised cross-namespace search contract",
  * @returns 执行结果。
  */
                 end() {
-          const response = Object.assign(new EventEmitter(), { statusCode: 200 });
+          const response = Object.assign(new EventEmitter(), {
+            statusCode: 200,
+          });
           onResponse(response);
-          const body = { items };
-          response.emit("data", Buffer.from(JSON.stringify(body)));
+          const body = JSON.stringify({ items });
+          response.emit("data", Buffer.from(body));
           response.emit("end");
         },
       });
@@ -138,4 +140,6 @@ test("query_pod_details follows its advertised cross-namespace search contract",
   });
   assert.equal(ambiguous.structuredContent.code, "INVALID_PARAMS");
   assert.match(ambiguous.structuredContent.errorMessage, /default、langfuse/);
+
+  assert.equal(tools.some((tool: { name: string }) => tool.name === "query_pod_logs"), false);
 });
