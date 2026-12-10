@@ -14,7 +14,7 @@ document:
 server:
   name: operator-agent-service
   version: 1.0.0
-  endpoint: /api/v1/mcp
+  endpoint: /operator-agent-service/api/v1/mcp
   runtime: nodejs
   transport:
     type: streamable-http

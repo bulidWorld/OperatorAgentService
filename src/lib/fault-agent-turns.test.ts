@@ -30,6 +30,18 @@ test("uses RUN_FINISHED.result as the reply even when assistant messages are pre
   assert.equal(turns[0].reply, "最终结论");
 });
 
+test("does not replace a previous reply with a pending analysis placeholder", () => {
+  const turns = buildFaultAgentTurns([
+    { id: "u1", role: "user", content: "第一问" },
+    { id: "a1", role: "assistant", content: "历史分析结论" },
+    { id: "u2", role: "user", content: "继续追问" },
+    { id: "a2", role: "assistant", content: "正在分析，执行进展将在时间线中显示…" },
+  ], {}, {}, {});
+
+  assert.equal(turns[0].reply, "历史分析结论");
+  assert.equal(turns[1].reply, "");
+});
+
 test("shows RUN_ERROR message in the reply while marking the turn failed", () => {
   const turns = buildFaultAgentTurns(
     [{ id: "u1", role: "user", content: "排查" }],
@@ -48,7 +60,7 @@ test("hydrates run ownership from activity history and retains a pending next tu
   const run = activity("r1");
   const turns = buildFaultAgentTurns([{ id: "u1", role: "user", content: "排查" }, { id: "activity", role: "activity", content: run }, { id: "a1", role: "assistant", content: "完成" }, { id: "u2", role: "user", content: "继续" }], { r1: { activity: run, sync: "ready" } }, {}, {});
   assert.equal(turns[0].runs[0].activity.run.runId, "r1");
-  assert.equal(turns[0].reply, "");
+  assert.equal(turns[0].reply, "完成");
   assert.equal(turns[1].runs.length, 0);
   assert.equal(turns[1].reply, "");
 });

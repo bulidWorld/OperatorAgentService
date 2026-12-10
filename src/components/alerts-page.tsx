@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  BarChart3,
   Bell,
   Boxes,
   ChevronDown,
+  Gauge,
   Layers3,
   Radio,
   RefreshCw,
@@ -159,7 +161,7 @@ export default function AlertsPage() {
   return (
     <div className="shell">
       <aside>
-        <a className="brand" href="/">
+        <a className="brand" href="/operator-agent-service/">
           <span className="brand-icon">
             <Layers3 size={23} />
           </span>
@@ -175,17 +177,25 @@ export default function AlertsPage() {
         </div>
         <div className="nav-label">WORKSPACE</div>
         <nav>
-          <a href="/?scope=nodes">
+          <a href="/operator-agent-service/?scope=nodes">
             <Server size={18} />
             Node 监控<span className="nav-count">↗</span>
           </a>
-          <a href="/?scope=pods">
+          <a href="/operator-agent-service/?scope=pods">
             <Boxes size={18} />
             Pod 监控<span className="nav-count">↗</span>
           </a>
-          <a href="/alerts" className="selected" aria-current="page">
+          <a href="/operator-agent-service/alerts" className="selected" aria-current="page">
             <Bell size={18} />
             资源告警<span className="nav-count">{alerts.length}</span>
+          </a>
+          <a href="/operator-agent-service/http-metrics">
+            <BarChart3 size={18} />
+            HTTP 请求指标<span className="nav-count">↗</span>
+          </a>
+          <a href="/operator-agent-service/jvm">
+            <Gauge size={18} />
+            JVM 指标监控<span className="nav-count">↗</span>
           </a>
         </nav>
         <div className="side-bottom">

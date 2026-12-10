@@ -71,10 +71,10 @@ export default async function NodeDetailPage({ params, searchParams }: {
   let detail;
   try { detail = await getNodeDetail(instance, minutes, stepSelection, selections); }
   catch (error) {
-    return <main className="node-detail"><a className="button" href="/?scope=nodes">← 返回Node监控</a><h1>{instance} · 节点详情</h1><div className="error" role="alert">{error instanceof Error ? error.message : "节点详情加载失败"}</div></main>;
+    return <main className="node-detail"><a className="button" href="/operator-agent-service/?scope=nodes">← 返回Node监控</a><h1>{instance} · 节点详情</h1><div className="error" role="alert">{error instanceof Error ? error.message : "节点详情加载失败"}</div></main>;
   }
   return <main className="node-detail">
-    <a className="detail-back" href="/?scope=nodes">← 返回Node监控</a>
+    <a className="detail-back" href="/operator-agent-service/?scope=nodes">← 返回Node监控</a>
     <div className="page-heading"><div><div className="eyebrow">NODE PERFORMANCE</div><h1>{instance} <span>节点性能详情</span></h1><p>悬停查看时间与数值；全局设置应用于所有面板，也可单独调整。</p></div><NodeGlobalControl minutes={minutes} step={stepSelection} from={globalFrom} to={globalTo} /></div>
     {detail.warnings.length > 0 && <div className="error" role="alert">部分性能指标查询失败，可刷新重试；已成功的指标仍然显示。</div>}
     <div className="performance-charts">{[["cpu", "network", "filesystem"], ["memory", "disk"]].map((column, index) => <div className="performance-column" key={index}>{column.map(key => {

@@ -241,7 +241,10 @@ async function fetchEventPages(
  * @returns 数据库报告的插入或更新行数。
  */
 async function upsertPage(events: KubernetesEvent[]): Promise<number> {
-  const records = events.map(eventRecord).filter((row) => row.external_id);
+  // Normal Event 映射为 info，仅持久化 Warning 等需要关注的事件。
+  const records = events
+    .map(eventRecord)
+    .filter((row) => row.external_id && row.severity !== "info");
   if (!records.length) return 0;
   const result = await getDatabase().query(
     `

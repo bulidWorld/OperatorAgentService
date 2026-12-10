@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
   const requestId = randomUUID();
   const calledAt = new Date().toISOString();
   const started = performance.now();
-  const context = { requestId, traceId: requestId, direction: "inbound", method: "POST", path: "/api/webhooks/alertmanager", operation: "Alertmanager告警接收", calledAt };
+  const context = { requestId, traceId: requestId, direction: "inbound", method: "POST", path: "/operator-agent-service/api/webhooks/alertmanager", operation: "Alertmanager告警接收", calledAt };
   httpLog("request.started", context);
   let status = 200;
   let errorMessage: string | undefined;

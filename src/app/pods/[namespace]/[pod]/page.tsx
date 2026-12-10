@@ -208,7 +208,7 @@ export default async function PodDetailPage({
   } catch (error) {
     return (
       <main className="node-detail">
-        <a className="button" href="/?scope=pods">
+        <a className="button" href="/operator-agent-service/?scope=pods">
           ← 返回 Pod 监控
         </a>
         <h1>{pod} · Pod 详情</h1>
@@ -220,7 +220,7 @@ export default async function PodDetailPage({
   }
   return (
     <main className="node-detail">
-      <a className="detail-back" href="/?scope=pods">
+      <a className="detail-back" href="/operator-agent-service/?scope=pods">
         ← 返回 Pod 监控
       </a>
       <div className="page-heading">

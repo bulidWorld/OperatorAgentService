@@ -4,7 +4,24 @@
  */
 
 export interface paths {
-    "/api/events": {
+    "/operator-agent-service/api/prometheus/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询 HTTP 或 JVM Prometheus 指标 */
+        get: operations["getCustomPrometheusMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator-agent-service/api/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -24,7 +41,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/monitor": {
+    "/operator-agent-service/api/monitor": {
         parameters: {
             query?: never;
             header?: never;
@@ -41,7 +58,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/node-status": {
+    "/operator-agent-service/api/node-status": {
         parameters: {
             query?: never;
             header?: never;
@@ -58,7 +75,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/alerts": {
+    "/operator-agent-service/api/alerts": {
         parameters: {
             query?: never;
             header?: never;
@@ -82,7 +99,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/webhooks/alertmanager": {
+    "/operator-agent-service/api/webhooks/alertmanager": {
         parameters: {
             query?: never;
             header?: never;
@@ -163,6 +180,8 @@ export interface components {
             ready: boolean | null;
             /** @description 最近 24 小时容器重启次数，仅 Pod scope 返回；指标不可用时为 null */
             restarts24h?: number | null;
+            /** @description Pod 所在的 Kubernetes Node 名称；仅 Pod scope 返回 */
+            nodeName?: string | null;
         };
         DashboardAlert: {
             name: string;
@@ -299,6 +318,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getCustomPrometheusMetrics: {
+        parameters: {
+            query: {
+                type: "http" | "jvm";
+                namespace?: string;
+                pod?: string;
+                minutes?: 15 | 60 | 360 | 1440;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prometheus 指标序列 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        result: {
+                            [key: string]: unknown;
+                        }[];
+                        updatedAt: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            502: components["responses"]["ServerError"];
+        };
+    };
     getKubernetesEvents: {
         parameters: {
             query?: {

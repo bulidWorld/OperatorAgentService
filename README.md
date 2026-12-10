@@ -25,13 +25,13 @@ npm start
 
 ## MCP 与远端 Agent 接入
 
-资源告警页集成 CopilotKit 故障分析助手，并为每条告警提供独立诊断对话。前端请求由本服务的 `/api/copilotkit` 转发给远端 AG-UI endpoint；`LANGGRAPH_DEPLOYMENT_URL` 配置该兼容 AG-UI 协议的 HTTP 地址。远端 endpoint 负责连接 `k8s_ops_agent` graph。本服务不运行模型或编排 Agent，只通过 `/api/v1/mcp` 提供 Kubernetes、告警、监控和网络探测工具。工具输入输出及风险元数据见 [api/mcp.yaml](api/mcp.yaml)；工具调用和审批流程由远端 LangGraph 编排，MCP 服务执行调用者授权范围内的操作。
+资源告警页集成 CopilotKit 故障分析助手，并为每条告警提供独立诊断对话。前端请求由本服务的 `/operator-agent-service/api/copilotkit` 转发给远端 AG-UI endpoint；`LANGGRAPH_DEPLOYMENT_URL` 配置该兼容 AG-UI 协议的 HTTP 地址。远端 endpoint 负责连接 `k8s_ops_agent` graph。本服务不运行模型或编排 Agent，只通过 `/operator-agent-service/api/v1/mcp` 提供 Kubernetes、告警、监控和网络探测工具。工具输入输出及风险元数据见 [api/mcp.yaml](api/mcp.yaml)；工具调用和审批流程由远端 LangGraph 编排，MCP 服务执行调用者授权范围内的操作。
 
 命令白名单位于 [config/network-diagnostics.json](config/network-diagnostics.json)，每个探测类型配置固定的可执行文件绝对路径、参数模板和超时时间。工具仅接受 `icmp`、`tcp`、`http` 三类配置，不接受模型提供的命令或额外参数；子进程使用 `execFile` 且关闭 shell，目标 host、端口和 URL 经过校验。修改白名单后需重新构建镜像，或将配置文件挂载到容器并设置 `NETWORK_DIAGNOSTICS_CONFIG`。镜像会安装 `ping`、`nc` 和 `curl`。Kubernetes 资源查询还需部署应用 RBAC。
 
 Kubernetes 部署通过 ConfigMap 的 `LANGGRAPH_DEPLOYMENT_URL` 配置远端 AG-UI 兼容 endpoint。该地址必须接收 AG-UI HTTP 请求，graph 选择由 endpoint 负责。将 `deploy/0990-operator-agent-ServiceAccount.yaml` 应用后，ServiceAccount 可 list/watch Events、get/list Pods、Services、Endpoints、EndpointSlices、NetworkPolicies、Nodes，并 get `pods/log`。另有独立 ClusterRole 仅授予所有 namespace 下 `pods` 的 `delete`，供 MCP `restart_pod` 工具使用；不授予其他 Kubernetes 写权限。是否审批由远端 LangGraph 编排决定。
 
-MCP 入口需要配置调用者凭证，否则 `/api/v1/mcp` 返回 503。授权调用者的 JSON 数组配置在 [deploy/0980-operator-agent-ConfigMap.yaml](deploy/0980-operator-agent-ConfigMap.yaml) 的 `MCP_CALLERS_JSON` 字段中：
+MCP 入口需要配置调用者凭证，否则 `/operator-agent-service/api/v1/mcp` 返回 503。授权调用者的 JSON 数组配置在 [deploy/0980-operator-agent-ConfigMap.yaml](deploy/0980-operator-agent-ConfigMap.yaml) 的 `MCP_CALLERS_JSON` 字段中：
 
 每个调用者配置原始 bearer token 和工具 scope（`mcp:*` 权限名或 `"ALL"` 通配）；客户端与服务端使用同一 token 直接比对，token 与远端 LangGraph Server 的客户端配置保持一致。凭证字段格式见 [api/README.md](api/README.md)。
 
@@ -105,7 +105,7 @@ python3 contexat/开发/数据库/sync_schema.py
 
 ## Alertmanager webhook
 
-接口为 `POST /api/webhooks/alertmanager`，只接受 Alertmanager v4 JSON、`Content-Type: application/json` 和 `Authorization: Bearer <token>`。服务端必须配置 `ALERTMANAGER_WEBHOOK_TOKEN`；未配置时返回 503，凭据错误返回 401，数据无效返回 400。成功返回 `{"received":1,"active":1}`。推送按 fingerprint 去重，resolved 状态会删除对应活动告警。请在 Alertmanager 接收器中启用 `send_resolved`：
+接口为 `POST /operator-agent-service/api/webhooks/alertmanager`，只接受 Alertmanager v4 JSON、`Content-Type: application/json` 和 `Authorization: Bearer <token>`。服务端必须配置 `ALERTMANAGER_WEBHOOK_TOKEN`；未配置时返回 503，凭据错误返回 401，数据无效返回 400。成功返回 `{"received":1,"active":1}`。推送按 fingerprint 去重，resolved 状态会删除对应活动告警。请在 Alertmanager 接收器中启用 `send_resolved`：
 
 v4 webhook 顶层通常包含 `version`、`receiver`、`status`、`groupKey`、`groupLabels`、`commonLabels`、`commonAnnotations`、`externalURL`、`alerts`，可能还有 `truncatedAlerts`。`alerts` 中每项通常包含 `status`、`labels`、`annotations`、`startsAt`、`endsAt`、`generatorURL`、`fingerprint`；其他版本或配置增加的字段也保留在原始 JSON 中。`labels` 和 `annotations` 的具体键由告警规则决定，例如 `alertname`、`severity`、`namespace`、`pod`、`instance`、`summary`、`description`。
 
@@ -115,7 +115,7 @@ route:
 receivers:
   - name: operator-agent-service
     webhook_configs:
-      - url: http://operator-agent-service.monitoring.svc.cluster.local/api/webhooks/alertmanager
+      - url: http://operator-agent-service.monitoring.svc.cluster.local/operator-agent-service/api/webhooks/alertmanager
         send_resolved: true
         http_config:
           authorization:
@@ -128,7 +128,7 @@ receivers:
 本地可设置 `ALERTMANAGER_WEBHOOK_TOKEN` 和数据库环境变量，再用以下请求验证：
 
 ```bash
-curl -i http://localhost:3000/api/webhooks/alertmanager \
+curl -i http://localhost:3000/operator-agent-service/api/webhooks/alertmanager \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer 替换为随机密钥' \
   --data '{"version":"4","alerts":[{"status":"firing","fingerprint":"demo-1","labels":{"alertname":"DemoAlert","severity":"warning"},"annotations":{"summary":"测试告警"},"startsAt":"2026-11-11T00:00:00Z"}]}'
@@ -168,4 +168,4 @@ Pod 列表显示最近 24 小时重启次数，“查看详情”进入 `/pods/{
 
 ## Kubernetes Events 同步
 
-部署清单已加入 `operator-agent-service` ServiceAccount 和仅允许对 core/v1 Events 执行 `list` 的 ClusterRole/ClusterRoleBinding，供服务每 5 分钟分页采集集群内所有对象类型的 Events，包括 Pod、Node、Deployment 及集群级对象。多副本时由 PostgreSQL advisory lock 保证一个实例执行同步；页面“同步并刷新”会立即同步一次，再从数据库读取。统一表写入时 `source=kubernetes`，按 Event UID 去重。`GET /api/events` 可按命名空间、对象类型/名称/UID、Event 类型筛选并分页，接口细节见 [api/README.md](api/README.md)。
+部署清单已加入 `operator-agent-service` ServiceAccount 和仅允许对 core/v1 Events 执行 `list` 的 ClusterRole/ClusterRoleBinding，供服务每 5 分钟分页采集集群内所有对象类型的 Events，包括 Pod、Node、Deployment 及集群级对象。多副本时由 PostgreSQL advisory lock 保证一个实例执行同步；页面“同步并刷新”会立即同步一次，再从数据库读取。统一表写入时 `source=kubernetes`，按 Event UID 去重。`GET /operator-agent-service/api/events` 可按命名空间、对象类型/名称/UID、Event 类型筛选并分页，接口细节见 [api/README.md](api/README.md)。

@@ -1,0 +1,112 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: service-gateway-alerts
+  namespace: gateway
+  labels:
+    app.kubernetes.io/component: prometheus-rule
+    app.kubernetes.io/name: service-gateway
+    app.kubernetes.io/part-of: kube-prometheus
+    prometheus: k8s
+    role: alert-rules
+spec:
+  groups:
+  - name: service-gateway
+    rules:
+    - alert: ServiceGatewayScrapeFailed
+      annotations:
+        summary: Service Gateway 指标抓取失败
+        description: Prometheus 无法抓取 gateway/service-gateway 管理端点，或目标持续返回 down。
+      expr: |
+        (up{namespace="gateway", service="service-gateway"} == 0)
+        or absent(up{namespace="gateway", service="service-gateway"})
+      for: 2m
+      labels:
+        severity: critical
+        alert_type: gateway_scrape
+    - alert: ServiceGatewayHttp5xxRateHigh
+      annotations:
+        summary: 网关上游 HTTP 5xx 比例偏高
+        description: '目标服务 {{ $labels.target_namespace }}/{{ $labels.target_service }} 最近 5 分钟 HTTP 5xx 比例超过 5%，且请求数不少于 10。'
+      expr: |
+        (
+          sum by (target_namespace, target_service) (
+            rate(gateway_http_requests_seconds_count{namespace="gateway", status=~"5.."}[5m])
+          )
+          /
+          sum by (target_namespace, target_service) (
+            rate(gateway_http_requests_seconds_count{namespace="gateway"}[5m])
+          )
+        ) > 0.05
+        and on (target_namespace, target_service)
+        sum by (target_namespace, target_service) (
+          increase(gateway_http_requests_seconds_count{namespace="gateway"}[5m])
+        ) >= 10
+      for: 5m
+      labels:
+        severity: warning
+        alert_type: gateway_http
+        service: '{{ $labels.target_service }}'
+        namespace: '{{ $labels.target_namespace }}'
+    - alert: ServiceGatewayHttpP95LatencyHigh
+      annotations:
+        summary: 网关代理请求 P95 延迟偏高
+        description: '目标服务 {{ $labels.target_namespace }}/{{ $labels.target_service }} 的接口 {{ $labels.method }} {{ $labels.path }} 最近 5 分钟 P95 延迟超过 3 秒。'
+      expr: |
+        histogram_quantile(
+          0.95,
+          sum by (target_namespace, target_service, path, method, le) (
+            rate(gateway_http_requests_seconds_bucket{namespace="gateway"}[5m])
+          )
+        ) > 3
+        and on (target_namespace, target_service, path, method)
+        sum by (target_namespace, target_service, path, method) (
+          increase(gateway_http_requests_seconds_count{namespace="gateway"}[5m])
+        ) >= 10
+      for: 5m
+      labels:
+        severity: warning
+        alert_type: gateway_http
+        service: '{{ $labels.target_service }}'
+        namespace: '{{ $labels.target_namespace }}'
+    - alert: ServiceGatewayUpstreamTimeout
+      annotations:
+        summary: 网关上游请求持续超时
+        description: '目标服务 {{ $labels.target_namespace }}/{{ $labels.target_service }} 的接口 {{ $labels.method }} {{ $labels.path }} 最近 5 分钟出现至少 3 次网关超时（HTTP 504）。'
+      expr: |
+        sum by (target_namespace, target_service, path, method) (
+          increase(gateway_http_requests_seconds_count{namespace="gateway", status="504"}[5m])
+        ) >= 3
+      for: 1m
+      labels:
+        severity: warning
+        alert_type: gateway_http
+        service: '{{ $labels.target_service }}'
+        namespace: '{{ $labels.target_namespace }}'
+    - alert: ServiceGatewayJvmHeapUsageHigh
+      annotations:
+        summary: Service Gateway JVM 堆使用率偏高
+        description: 'Pod {{ $labels.pod }} 的 JVM heap 内存池使用率持续超过 85%。'
+      expr: |
+        (
+          jvm_memory_used_bytes{namespace="gateway", area="heap"}
+          /
+          jvm_memory_max_bytes{namespace="gateway", area="heap"}
+        ) > 0.85
+      for: 10m
+      labels:
+        severity: warning
+        alert_type: gateway_jvm
+        pod: '{{ $labels.pod }}'
+        namespace: '{{ $labels.namespace }}'
+    - alert: ServiceGatewayJvmGcOverheadHigh
+      annotations:
+        summary: Service Gateway JVM GC 开销偏高
+        description: 'Pod {{ $labels.pod }} 的 JVM GC 开销持续超过 10%。'
+      expr: jvm_gc_overhead{namespace="gateway"} > 0.1
+      for: 10m
+      labels:
+        severity: warning
+        alert_type: gateway_jvm
+        pod: '{{ $labels.pod }}'
+        namespace: '{{ $labels.namespace }}'

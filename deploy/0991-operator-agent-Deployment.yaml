@@ -19,7 +19,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: web
-          image: lingxi.image.io/kunpeng/operator-agent/operator-agent-service:v0.014
+          image: lingxi.image.io/kunpeng/operator-agent/operator-agent-service:snapshot-0.0.1-20261210112440
           ports:
             - containerPort: 9090
           envFrom:
@@ -68,12 +68,12 @@ spec:
               memory: 512Mi
           readinessProbe:
             httpGet:
-              path: /
+              path: /operator-agent-service/
               port: 9090
             initialDelaySeconds: 5
           livenessProbe:
             httpGet:
-              path: /
+              path: /operator-agent-service/
               port: 9090
             initialDelaySeconds: 20
       volumes:

@@ -24,7 +24,7 @@ spec:
   receivers:
   - name: operator-agent-webhook
     webhookConfigs:
-    - url: http://operator-agent-service.monitoring.svc.cluster.local/api/webhooks/alertmanager
+    - url: http://operator-agent-service.monitoring.svc.cluster.local/operator-agent-service/api/webhooks/alertmanager
       sendResolved: true
       httpConfig:
         authorization:

@@ -29,6 +29,10 @@ export function buildFaultAgentTurns(
     if (message.role === "user") {
       current = { user: { id: message.id, content: typeof message.content === "string" ? message.content : "" }, runs: [], reply: "", failed: false };
       turns.push(current);
+    } else if (current && message.role === "assistant" && typeof message.content === "string" && message.content.trim()) {
+      // CopilotKit 的历史消息快照可能保留助手回复，但对应的 RUN_FINISHED.result 已不在当前状态中。
+      // 用户追加新问题后，旧轮次偶尔会携带通用的运行中占位文本；不能用它覆盖已完成回复。
+      if (!isPendingAssistantMessage(message.content)) current.reply = message.content;
     } else if (current && message.role === "activity") {
       const runId = (message.content as AgentRunActivity | undefined)?.run?.runId;
       if (runId && !owners[runId]) owners[runId] = current.user.id;
@@ -51,4 +55,13 @@ export function buildFaultAgentTurns(
     if (turn && error.trim() && !turn.reply.trim()) turn.reply = error;
   }
   return turns;
+}
+
+/**
+ * 判断助手消息是否为尚未完成的占位文本。
+ * @param content 助手消息正文。
+ * @returns 正文属于运行中提示时返回 true。
+ */
+function isPendingAssistantMessage(content: string): boolean {
+  return /^(正在分析|思考中|正在思考)(?:[，…。！!]|$)/u.test(content.trim());
 }

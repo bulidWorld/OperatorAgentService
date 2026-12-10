@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   output: "standalone",
+  basePath: "/operator-agent-service",
   outputFileTracingIncludes: {
     "/api/v1/mcp": ["./api/mcp.yaml", "./models/mtap-tool.schema.yaml"],
   },

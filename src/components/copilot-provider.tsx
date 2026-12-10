@@ -18,7 +18,7 @@ export default function CopilotProvider({
   children: React.ReactNode;
 }) {
   return (
-    <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint>
+    <CopilotKit runtimeUrl="/operator-agent-service/api/copilotkit" useSingleEndpoint>
       {children}
     </CopilotKit>
   );

@@ -13,7 +13,7 @@ test("typed API client builds monitor request and returns JSON", async () => {
   };
   try {
     const result = await getMonitor({ scope: "pods", minutes: 60, step: "auto" });
-    assert.equal(called, "/api/monitor?scope=pods&minutes=60&step=auto");
+    assert.equal(called, "/operator-agent-service/api/monitor?scope=pods&minutes=60&step=auto");
     assert.equal(result.mode, "demo");
   } finally {
     globalThis.fetch = original;

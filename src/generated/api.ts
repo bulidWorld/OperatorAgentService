@@ -39,7 +39,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
  * @returns Dashboard 契约响应。
  * @throws 请求失败或服务端返回错误时抛出错误。
  * @remarks 调用链：Dashboard.useEffect → getMonitor → getJson → fetch →
- * `/api/monitor` GET → getDashboard → Prometheus HTTP API → 页面状态更新。
+ * `/operator-agent-service/api/monitor` GET → getDashboard → Prometheus HTTP API → 页面状态更新。
  */
 export function getMonitor(query: MonitorQuery, signal?: AbortSignal, refresh = false): Promise<MonitorResponse> {
   const params = new URLSearchParams();
@@ -47,7 +47,7 @@ export function getMonitor(query: MonitorQuery, signal?: AbortSignal, refresh = 
   if (query.minutes !== undefined) params.set("minutes", String(query.minutes));
   if (query.step) params.set("step", query.step);
   if (refresh) params.set("refresh", "true");
-  return getJson<MonitorResponse>(`/api/monitor?${params}`, signal);
+  return getJson<MonitorResponse>(`/operator-agent-service/api/monitor?${params}`, signal);
 }
 
 /** 请求节点可用状态映射。
@@ -55,10 +55,10 @@ export function getMonitor(query: MonitorQuery, signal?: AbortSignal, refresh = 
  * @returns 节点状态映射；演示模式下 statuses 为 null。
  * @throws 请求失败或服务端返回错误时抛出错误。
  * @remarks 调用链：Dashboard 节点轮询 → getNodeStatus → getJson → fetch →
- * `/api/node-status` GET → 可用性与节点清单查询 → 页面 nodeStatuses 状态。
+ * `/operator-agent-service/api/node-status` GET → 可用性与节点清单查询 → 页面 nodeStatuses 状态。
  */
 export function getNodeStatus(signal?: AbortSignal, scope: "nodes" | "pods" = "nodes"): Promise<NodeStatusResponse> {
-  return getJson<NodeStatusResponse>(`/api/node-status?scope=${scope}`, signal);
+  return getJson<NodeStatusResponse>(`/operator-agent-service/api/node-status?scope=${scope}`, signal);
 }
 
 /** 请求当前资源告警列表。
@@ -66,7 +66,7 @@ export function getNodeStatus(signal?: AbortSignal, scope: "nodes" | "pods" = "n
  * @returns 告警列表和数据来源。
  * @throws 请求失败或服务端返回错误时抛出错误。
  * @remarks 调用链：AlertsPage.load → getAlerts → getJson → fetch →
- * `/api/alerts` GET → PostgreSQL 统一告警表；refresh=true 时先同步 Kubernetes Events。
+ * `/operator-agent-service/api/alerts` GET → PostgreSQL 统一告警表；refresh=true 时先同步 Kubernetes Events。
  */
 export function getAlerts(refresh = false, cursor?: string, signal?: AbortSignal, filters: { source?: string; alertType?: string; severity?: string; from?: string; to?: string; limit?: number } = {}): Promise<AlertsResponse> {
   const params = new URLSearchParams();
@@ -78,7 +78,7 @@ export function getAlerts(refresh = false, cursor?: string, signal?: AbortSignal
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());
   if (filters.limit) params.set("limit", String(filters.limit));
-  return getJson<AlertsResponse>(`/api/alerts${params.size ? `?${params}` : ""}`, signal);
+  return getJson<AlertsResponse>(`/operator-agent-service/api/alerts${params.size ? `?${params}` : ""}`, signal);
 }
 
 /**
@@ -94,7 +94,7 @@ export async function clearAlerts(payload: { ids: number[] } | { filters: { sour
     ...(filters.from ? { from: new Date(filters.from).toISOString() } : {}),
     ...(filters.to ? { to: new Date(filters.to).toISOString() } : {}),
   } } : payload;
-  const response = await fetch("/api/alerts", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const response = await fetch("/operator-agent-service/api/alerts", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const result = await response.json() as { cleared?: number; error?: string };
   if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
   return { cleared: result.cleared ?? 0 };

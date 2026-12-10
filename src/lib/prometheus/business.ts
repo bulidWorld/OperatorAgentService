@@ -11,6 +11,7 @@ export type Resource = {
   network: number | null;
   ready: boolean | null;
   restarts24h?: number | null;
+  nodeName?: string | null;
 };
 export type Dashboard = {
   mode: "demo" | "live";
@@ -125,6 +126,12 @@ export const getPodAvailability = (namespace?: string) =>
   query(
     `max by (namespace, pod) (kube_pod_status_ready{condition="true"${namespaceFilter(namespace)}})`,
   );
+/** 查询 Pod 所在的 Kubernetes Node。
+ * @param namespace 可选的 Kubernetes namespace 过滤条件。
+ * @returns kube_pod_info 即时样本，包含 Pod 和 node 标签。
+ */
+export const getPodNodeInventory = (namespace?: string) =>
+  query(`kube_pod_info{pod!=""${namespaceFilter(namespace)}}`);
 /** 查询 Pod 最近 24 小时的容器重启总次数，并为有清单但无重启序列的 Pod 补零。
  * @param namespace 可选的 Kubernetes namespace 过滤条件。
  * @returns 按 namespace 和 pod 聚合的重启次数样本；没有 kube_pod_info 时无对应样本。
@@ -286,11 +293,12 @@ async function loadDashboard(scope: Scope, minutes: number, stepSelection: StepS
           getPodNetworkReceive,
           getPodAvailability,
         ];
-  const [metrics, alerts, inventory, restarts] = await Promise.all([
+  const [metrics, alerts, inventory, restarts, podInventory] = await Promise.all([
     Promise.all(functions.map((fn) => fn())),
     getResourceAlerts(),
     scope === "nodes" ? getNodeInventory() : Promise.resolve(null),
     scope === "pods" ? getPodRestarts24h() : Promise.resolve(null),
+    scope === "pods" ? getPodNodeInventory() : Promise.resolve(null),
   ]);
   let resources = scope === "nodes"
     ? mergeNodeInventory(mergeResources(scope, [...metrics.slice(0, 3).map((m) => m.result), []]), inventory?.result || [], metrics[3].result)
@@ -303,6 +311,7 @@ async function loadDashboard(scope: Scope, minutes: number, stepSelection: StepS
     resources = resources.map((resource) => ({
       ...resource,
       restarts24h: restartCounts.get(JSON.stringify([resource.namespace, resource.name])) ?? null,
+      nodeName: podInventory?.result.find((sample) => sample.metric.namespace === resource.namespace && sample.metric.pod === resource.name)?.metric.node || null,
     }));
   }
   return {
@@ -367,7 +376,7 @@ function demoDashboard(scope: Scope, minutes: number, stepSelection: StepSelecti
           : (128 + i * 41) * 1024 * 1024,
       network: 1024 * (120 + i * 47),
       ready: i !== 3,
-      ...(scope === "pods" ? { restarts24h: [0, 2, 0, 5, 1, 0, 3][i % 7] } : {}),
+      ...(scope === "pods" ? { restarts24h: [0, 2, 0, 5, 1, 0, 3][i % 7], nodeName: `k8s-worker-${(i % 3) + 1}` } : {}),
     }),
   );
   return {

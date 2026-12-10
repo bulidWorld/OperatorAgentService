@@ -14,6 +14,8 @@ import {
   Radio,
   Check,
   TriangleAlert,
+  Gauge,
+  BarChart3,
 } from "lucide-react";
 import type { Dashboard as Data, Scope } from "@/lib/prometheus/business";
 import { getMonitor, getNodeStatus } from "@/generated/api";
@@ -160,7 +162,7 @@ export default function Dashboard({
   return (
     <div className="shell">
       <aside>
-        <a className="brand" href="/">
+        <a className="brand" href="/operator-agent-service/">
           <span className="brand-icon">
             <Layers3 size={23} />
           </span>
@@ -177,7 +179,7 @@ export default function Dashboard({
         <div className="nav-label">WORKSPACE</div>
         <nav>
           <a
-            href="/?scope=nodes"
+            href="/operator-agent-service/?scope=nodes"
             aria-current={scope === "nodes" ? "page" : undefined}
             className={scope === "nodes" ? "selected" : ""}
           >
@@ -188,7 +190,7 @@ export default function Dashboard({
             </span>
           </a>
           <a
-            href="/?scope=pods"
+            href="/operator-agent-service/?scope=pods"
             aria-current={scope === "pods" ? "page" : undefined}
             className={scope === "pods" ? "selected" : ""}
           >
@@ -198,10 +200,12 @@ export default function Dashboard({
               {scope === "pods" && data ? rows.length : "↗"}
             </span>
           </a>
-          <a href="/alerts">
+          <a href="/operator-agent-service/alerts">
             <Bell size={18} />
             资源告警<span className="nav-count">↗</span>
           </a>
+          <a href="/operator-agent-service/http-metrics"><BarChart3 size={18} />HTTP 请求指标<span className="nav-count">↗</span></a>
+          <a href="/operator-agent-service/jvm"><Gauge size={18} />JVM 指标监控<span className="nav-count">↗</span></a>
         </nav>
         <div className="side-bottom">
           <div className="source">
@@ -242,7 +246,7 @@ export default function Dashboard({
               <span className="status-dot" /> Prometheus
             </span>
             <span className="header-divider" />
-            <a href="/alerts" aria-label="查看告警">
+            <a href="/operator-agent-service/alerts" aria-label="查看告警">
               <Bell size={18} />
               {active > 0 && <i />}
             </a>
@@ -420,6 +424,7 @@ export default function Dashboard({
                       {scope === "nodes" ? "节点名称 / Instance" : "Pod 名称"}
                     </th>
                     {scope === "pods" && <th>命名空间</th>}
+                    {scope === "pods" && <th>运行节点</th>}
                     <th>状态</th>
                     {scope === "pods" && <th>最近24h重启</th>}
                     <th>CPU {scope === "nodes" ? "使用率" : "核数"}</th>
@@ -449,6 +454,9 @@ export default function Dashboard({
                         <td>
                           <span className="namespace">{r.namespace}</span>
                         </td>
+                      )}
+                      {scope === "pods" && (
+                        <td>{r.nodeName || "—"}</td>
                       )}
                       <td>
                         <span
@@ -505,8 +513,8 @@ export default function Dashboard({
                           className="detail-link"
                           href={
                             scope === "nodes"
-                              ? `/nodes/${encodeURIComponent(r.name)}`
-                              : `/pods/${encodeURIComponent(r.namespace)}/${encodeURIComponent(r.name)}`
+                              ? `/operator-agent-service/nodes/${encodeURIComponent(r.name)}`
+                              : `/operator-agent-service/pods/${encodeURIComponent(r.namespace)}/${encodeURIComponent(r.name)}`
                           }
                         >
                           查看详情
