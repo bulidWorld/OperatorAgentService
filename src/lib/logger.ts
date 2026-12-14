@@ -259,7 +259,10 @@ export async function withAccessLog<T extends { status: number }>(
     try {
       const response = await action();
       status = response.status;
-      if (includePayload && response instanceof Response) {
+      const isEventStream = response instanceof Response &&
+        response.headers.get("content-type")?.toLowerCase().includes("text/event-stream");
+      // AG-UI 使用长连接 SSE；读取克隆响应体会等流结束后才返回原响应，导致浏览器收不到实时事件。
+      if (includePayload && response instanceof Response && !isEventStream) {
         responseBody = await response.clone().text().catch(() => undefined);
       }
       return response;

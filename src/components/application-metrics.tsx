@@ -5,17 +5,19 @@ import { JvmPodSearch } from "@/components/jvm-pod-search";
 import TimeSeriesChart from "@/components/time-series-chart";
 import JvmRangeSelect from "@/components/jvm-range-select";
 import type { ChartSeries } from "@/lib/chart";
+import HttpMetricsRangeSelect from "@/components/http-metrics-range-select";
 
 /** 渲染 HTTP 指标概览或 JVM Pod 清单。
  * @param props 页面类型及服务端查询结果。
  * @returns 监控页面主体内容。
  */
-export function ApplicationMetricsPage({ title, description, result, updatedAt, kind }: {
+export function ApplicationMetricsPage({ title, description, result, updatedAt, kind, minutes = 60 }: {
   title: string;
   description: string;
   result: ApplicationMetricResult[] | { rows?: ApplicationMetricResult[]; [key: string]: unknown } | { namespace: string; pod: string; heapUsed?: number; threads?: number }[];
   updatedAt: string;
   kind: "http" | "jvm";
+  minutes?: number;
 }) {
   const httpRows = (Array.isArray(result) ? result : (result as { rows?: ApplicationMetricResult[] }).rows || []) as ApplicationMetricResult[];
   const pods = result as { namespace: string; pod: string; heapUsed?: number; threads?: number }[];
@@ -23,7 +25,7 @@ export function ApplicationMetricsPage({ title, description, result, updatedAt, 
   return <main className="content metrics-page">
     <Link href="/" className="back-link"><ArrowLeft size={15} />返回监控</Link>
     <div className="page-heading metrics-heading"><div><div className="eyebrow">PROMETHEUS APPLICATION METRICS</div><h1>{title} <span>{kind === "http" ? "请求性能" : "Java 虚拟机"}</span></h1><p>{description}</p></div><span className="live-chip"><Activity size={14} /> 更新于 {new Date(updatedAt).toLocaleString("zh-CN")}</span></div>
-    {kind === "http" ? <section className="panel resource-panel"><div className="panel-heading"><h2>HTTP 路由</h2><span className="count-pill">{httpRows.length}</span></div><div className="table-scroll"><table><thead><tr><th>目标命名空间</th><th>目标服务</th><th>路由</th><th>方法</th></tr></thead><tbody>{httpRows.map((row, index) => { const filters = { target_namespace: row.metric.target_namespace || "", target_service: row.metric.target_service || "", path: row.metric.path || "UNKNOWN", method: row.metric.method || "" }; const queryString = new URLSearchParams(filters).toString(); return <tr key={index}><td>{filters.target_namespace || "—"}</td><td>{filters.target_service || "—"}</td><td><Link className="http-route-link" href={`/http-metrics/detail?${queryString}`}><code>{filters.path}</code><ChevronRight size={14} /></Link></td><td>{filters.method || "—"}</td></tr>; })}</tbody></table>{!httpRows.length && <p className="empty">当前窗口没有 HTTP 请求指标。发生代理请求后才会创建对应时间序列。</p>}</div></section> : <section className="jvm-list"><div className="jvm-list-heading"><div><div className="eyebrow">RUNNING INSTANCES</div><h2>Pod 实例 <span>{pods.length} 个实例</span></h2></div></div><JvmPodSearch>{pods.map((pod) => <Link data-jvm-pod={`${pod.pod} ${pod.namespace}`.toLowerCase()} className="jvm-row" key={`${pod.namespace}/${pod.pod}`} href={`/jvm/${encodeURIComponent(pod.namespace)}/${encodeURIComponent(pod.pod)}`}><span className="jvm-instance"><i><Boxes size={18} /></i><span><b>{pod.pod}</b><small>JVM 应用实例</small></span></span><span className="jvm-metric"><MemoryStick size={15} />{formatBytes(pod.heapUsed || 0)}</span><span className="jvm-metric"><Users size={15} />{pod.threads || 0}</span><span><em className="namespace">{pod.namespace}</em></span><ChevronRight className="jvm-chevron" size={17} /></Link>)}</JvmPodSearch><div className="jvm-list-footer"><span><i className="status-dot" /> 指标采集正常</span><span>数据来源 · Prometheus</span></div></section>}
+    {kind === "http" ? <section className="panel resource-panel"><div className="panel-heading"><div><h2>HTTP 路由</h2><p className="http-range-caption">最近 {minutes === 10080 ? "7 天" : minutes === 1440 ? "24 小时" : `${minutes / 60} 小时`}内的请求路由</p></div><div className="http-metrics-actions"><HttpMetricsRangeSelect minutes={minutes} /><span className="count-pill">{httpRows.length}</span></div></div><div className="table-scroll"><table><thead><tr><th>目标命名空间</th><th>目标服务</th><th>路由</th><th>方法</th></tr></thead><tbody>{httpRows.map((row, index) => { const filters = { target_namespace: row.metric.target_namespace || "", target_service: row.metric.target_service || "", path: row.metric.path || "UNKNOWN", method: row.metric.method || "" }; const queryString = new URLSearchParams({ ...filters, minutes: String(minutes) }).toString(); return <tr key={index}><td>{filters.target_namespace || "—"}</td><td>{filters.target_service || "—"}</td><td><Link className="http-route-link" href={`/http-metrics/detail?${queryString}`}><code>{filters.path}</code><ChevronRight size={14} /></Link></td><td>{filters.method || "—"}</td></tr>; })}</tbody></table>{!httpRows.length && <p className="empty">当前窗口没有 HTTP 请求指标。发生代理请求后才会创建对应时间序列。</p>}</div></section> : <section className="jvm-list"><div className="jvm-list-heading"><div><div className="eyebrow">RUNNING INSTANCES</div><h2>Pod 实例 <span>{pods.length} 个实例</span></h2></div></div><JvmPodSearch>{pods.map((pod) => <Link data-jvm-pod={`${pod.pod} ${pod.namespace}`.toLowerCase()} className="jvm-row" key={`${pod.namespace}/${pod.pod}`} href={`/jvm/${encodeURIComponent(pod.namespace)}/${encodeURIComponent(pod.pod)}`}><span className="jvm-instance"><i><Boxes size={18} /></i><span><b>{pod.pod}</b><small>JVM 应用实例</small></span></span><span className="jvm-metric"><MemoryStick size={15} />{formatBytes(pod.heapUsed || 0)}</span><span className="jvm-metric"><Users size={15} />{pod.threads || 0}</span><span><em className="namespace">{pod.namespace}</em></span><ChevronRight className="jvm-chevron" size={17} /></Link>)}</JvmPodSearch><div className="jvm-list-footer"><span><i className="status-dot" /> 指标采集正常</span><span>数据来源 · Prometheus</span></div></section>}
   </main>;
 }
 

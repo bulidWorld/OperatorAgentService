@@ -1,5 +1,10 @@
 export const TIME_RANGES = [15, 60, 360, 1440] as const;
 export const MANUAL_STEPS = [5, 15, 30, 60, 300] as const;
+/** ServiceGateway HTTP Histogram 的互斥耗时桶标签，由 Prometheus 累计桶差值转换得到。 */
+export const HTTP_DURATION_BUCKET_LABELS = [
+  "≤0.1s", "(0.1, 0.5]s", "(0.5, 1]s", "(1, 3]s", "(3, 5]s",
+  "(5, 10]s", "(10, 30]s", "(30, 60]s", ">60s",
+] as const;
 export type StepSelection = "auto" | (typeof MANUAL_STEPS)[number];
 /** 判断计算间隔是否属于 Prometheus 图表支持的手动选项。
  * @param value 待检查的秒数。
@@ -16,6 +21,16 @@ export function isStepSelection(value: number): value is (typeof MANUAL_STEPS)[n
 export function queryStep(minutes: number, selected: StepSelection = "auto") {
   // 自动模式将图表采样点控制在约 120 个，手动模式直接采用用户选择的间隔。
   return selected === "auto" ? Math.max(30, Math.ceil(minutes * 60 / 120)) : selected;
+}
+/** 将 HTTP 趋势 step 限制在 Prometheus 可接受的最大采样点数内。
+ * @param minutes 查询范围，单位分钟。
+ * @param selected 用户选择的 step。
+ * @param maxPoints 区间内允许的最大查询点数。
+ * @returns 超出点数上限时回退到自动 step，否则返回用户选择值。
+ */
+export function queryStepWithinLimit(minutes: number, selected: StepSelection, maxPoints = 10000) {
+  const requestedStep = queryStep(minutes, selected);
+  return minutes * 60 / requestedStep > maxPoints ? queryStep(minutes, "auto") : requestedStep;
 }
 /** 计算 PromQL rate 函数使用的窗口长度。
  * @param step query_range 采样间隔，单位为秒。

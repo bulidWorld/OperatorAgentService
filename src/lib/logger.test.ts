@@ -144,3 +144,71 @@ test("separate logs, stack traces, retention and outbound request results", asyn
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("access logging returns SSE responses without consuming the stream", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "kube-sse-logs-"));
+  const previous = {
+    log: process.env.LOG_DIR,
+    payload: process.env.HTTP_LOG_PAYLOAD_ENABLED,
+    error: console.error,
+    info: console.log,
+  };
+  process.env.LOG_DIR = directory;
+  process.env.HTTP_LOG_PAYLOAD_ENABLED = "true";
+  console.error = () => {};
+  console.log = () => {};
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(value) {
+      controller = value;
+    },
+  });
+
+  try {
+    let returned = false;
+    const responsePromise = withAccessLog(
+      new Request("http://localhost/operator-agent-service/api/copilotkit", {
+        method: "POST",
+        body: "run request",
+      }),
+      "test.access.sse",
+      async () => new Response(stream, {
+        headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+      }),
+    ).then((response) => {
+      returned = true;
+      return response;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const returnedBeforeFirstEvent = returned;
+    controller.enqueue(new TextEncoder().encode("data: event\n\n"));
+    controller.close();
+    const response = await responsePromise;
+
+    assert.equal(returnedBeforeFirstEvent, true);
+    assert.equal(await response.text(), "data: event\n\n");
+    const httpFile = readdirSync(directory).find((name) => name.startsWith("http-"));
+    assert.ok(httpFile);
+    const completed = readFileSync(join(directory, httpFile), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .find((record) => record.event === "request.completed");
+    assert.equal(completed.responseBody, undefined);
+    assert.equal(completed.status, 200);
+  } finally {
+    try {
+      controller.close();
+    } catch {
+      // 测试断言失败或流已结束时，无需重复关闭。
+    }
+    if (previous.log === undefined) delete process.env.LOG_DIR;
+    else process.env.LOG_DIR = previous.log;
+    if (previous.payload === undefined) delete process.env.HTTP_LOG_PAYLOAD_ENABLED;
+    else process.env.HTTP_LOG_PAYLOAD_ENABLED = previous.payload;
+    console.error = previous.error;
+    console.log = previous.info;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

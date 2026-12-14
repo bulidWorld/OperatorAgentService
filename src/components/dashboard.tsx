@@ -204,8 +204,8 @@ export default function Dashboard({
             <Bell size={18} />
             资源告警<span className="nav-count">↗</span>
           </a>
-          <a href="/operator-agent-service/http-metrics"><BarChart3 size={18} />HTTP 请求指标<span className="nav-count">↗</span></a>
-          <a href="/operator-agent-service/jvm"><Gauge size={18} />JVM 指标监控<span className="nav-count">↗</span></a>
+          <a href="/operator-agent-service/http-metrics"><BarChart3 size={18} />REST 接口监控<span className="nav-count">↗</span></a>
+          <a href="/operator-agent-service/jvm"><Gauge size={18} />JVM 性能监控<span className="nav-count">↗</span></a>
         </nav>
         <div className="side-bottom">
           <div className="source">

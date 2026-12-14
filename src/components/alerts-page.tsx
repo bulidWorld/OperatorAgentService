@@ -85,12 +85,12 @@ export default function AlertsPage() {
    */
   useEffect(() => {
     if (!detailAlert) return;
-        /**
- * 执行 onKeyDown 相关处理。
- * @param event event 参数。
- * @returns 执行结果。
- */
-        const onKeyDown = (event: KeyboardEvent) => {
+    /**
+     * 执行 onKeyDown 相关处理。
+     * @param event event 参数。
+     * @returns 执行结果。
+     */
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setDetailAlert(null);
     };
     window.addEventListener("keydown", onKeyDown);
@@ -185,17 +185,22 @@ export default function AlertsPage() {
             <Boxes size={18} />
             Pod 监控<span className="nav-count">↗</span>
           </a>
-          <a href="/operator-agent-service/alerts" className="selected" aria-current="page">
-            <Bell size={18} />
-            资源告警<span className="nav-count">{alerts.length}</span>
-          </a>
+
           <a href="/operator-agent-service/http-metrics">
             <BarChart3 size={18} />
-            HTTP 请求指标<span className="nav-count">↗</span>
+            REST 接口监控<span className="nav-count">↗</span>
           </a>
           <a href="/operator-agent-service/jvm">
             <Gauge size={18} />
-            JVM 指标监控<span className="nav-count">↗</span>
+            JVM 性能监控<span className="nav-count">↗</span>
+          </a>
+          <a
+            href="/operator-agent-service/alerts"
+            className="selected"
+            aria-current="page"
+          >
+            <Bell size={18} />
+            资源告警<span className="nav-count">{alerts.length}</span>
           </a>
         </nav>
         <div className="side-bottom">

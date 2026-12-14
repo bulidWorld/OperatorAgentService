@@ -1,5 +1,5 @@
 import { query, queryRange, type Sample } from "./http";
-import { queryStep, rateWindow } from "../chart";
+import { HTTP_DURATION_BUCKET_LABELS, queryStep, queryStepWithinLimit, rateWindow, type StepSelection } from "../chart";
 import type { ChartSeries, Point } from "../chart";
 
 /** JVM 指标序列响应结构。 */
@@ -57,43 +57,90 @@ export async function getHttpMetrics(minutes: number) {
   };
 }
 
-/** 查询单条 HTTP 路由的正常请求与 5xx 响应耗时趋势和统计信息。
+/** 查询单条 HTTP 路由在所选时间区间内的耗时直方图。
  * @param filters 目标命名空间、服务、路径和 HTTP 方法筛选条件。
- * @param minutes 历史统计窗口长度，分钟。
- * @returns 正常请求与 5xx 请求的平均耗时、P95 和请求数统计及趋势图序列。
+ * @param minutes 直方图统计区间长度，分钟。
+ * @returns 按耗时桶拆分的请求数量；Prometheus 返回的累计桶会转换为互斥分桶。
  */
-export async function getHttpRouteDetail(filters: { target_namespace: string; target_service: string; path: string; method: string }, minutes: number) {
-  const step = queryStep(minutes, "auto");
-  const window = `${rateWindow(step)}s`;
+export async function getHttpRouteHistogram(filters: { target_namespace: string; target_service: string; path: string; method: string }, minutes: number) {
+  const selector = Object.entries(filters).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(",");
+  const result = await query(`sum by (le) (increase(gateway_http_requests_seconds_bucket{${selector}}[${minutes}m]))`);
+  const buckets = result.result
+    .map(sample => ({ upper: sample.metric.le, numericUpper: sample.metric.le === "+Inf" ? Infinity : Number(sample.metric.le), cumulative: Number(sample.value?.[1]) }))
+    .filter(bucket => bucket.upper && Number.isFinite(bucket.cumulative) && (Number.isFinite(bucket.numericUpper) || bucket.upper === "+Inf"))
+    .sort((left, right) => left.numericUpper - right.numericUpper);
+  let previousUpper = 0;
+  let previousCount = 0;
+  return buckets.map(bucket => {
+    const count = Math.max(0, Math.round(bucket.cumulative) - previousCount);
+    const name = bucket.numericUpper === Infinity
+      ? `> ${previousUpper} 秒`
+      : previousUpper === 0
+        ? `≤ ${bucket.numericUpper} 秒`
+        : `(${previousUpper}, ${bucket.numericUpper}] 秒`;
+    previousUpper = bucket.numericUpper;
+    previousCount = Math.round(bucket.cumulative);
+    return { name, count };
+  });
+}
+
+/** 根据相邻 Prometheus 抓取样本的 Histogram 计数增量，查询每个 step 内最高耗时桶。
+ * @param filters 目标命名空间、服务、路径和 HTTP 方法筛选条件。
+ * @param minutes 整体查询区间，单位分钟。
+ * @param selection 用户选择的 step；auto 会按区间长度自动计算。
+ * @returns 时间采样点、该 step 内最高耗时桶及实际查询范围和 step；桶增量按抓取观测时间归入 step。
+ */
+export async function getHttpRouteMaxBucketByStep(
+  filters: { target_namespace: string; target_service: string; path: string; method: string },
+  minutes: number,
+  selection: StepSelection,
+) {
+  const step = queryStepWithinLimit(minutes, selection);
   const end = Math.floor(Date.now() / 1000 / step) * step;
   const start = end - minutes * 60;
   const selector = Object.entries(filters).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(",");
-  const normalSelector = `${selector},status=~"2.."`;
-  const errorSelector = `${selector},status=~"5.."`;
-  const requestCount = (labels: string) => `sum(increase(gateway_http_requests_seconds_count{${labels}}[${minutes}m]))`;
-  const average = (labels: string) => `sum(rate(gateway_http_requests_seconds_sum{${labels}}[${window}])) / sum(rate(gateway_http_requests_seconds_count{${labels}}[${window}]))`;
-  const latency = (labels: string) => `histogram_quantile(0.95, sum by (le) (rate(gateway_http_requests_seconds_bucket{${labels}}[${window}])))`;
-  const expressions = await Promise.all([
-    queryRange(latency(normalSelector), start, end, step), queryRange(latency(errorSelector), start, end, step),
-    query(requestCount(selector)), query(requestCount(normalSelector)), query(requestCount(errorSelector)),
-    query(average(normalSelector)), query(average(errorSelector)),
-  ]);
-  const toSeries = (samples: Sample[], label: (sample: Sample, index: number) => string): ChartSeries[] => samples.map((sample, index) => ({
-    name: label(sample, index),
-    points: (sample.values || []).map(([time, value]) => ({ time, value: Number(value) })).filter(point => Number.isFinite(point.value)),
-  }));
-  const scalar = (samples: Sample[]) => Number(samples[0]?.value?.[1] || 0);
-  return {
-    step, start, end,
-    normalSeries: toSeries(expressions[0].result, () => "正常请求 P95"),
-    errorSeries: toSeries(expressions[1].result, () => "5xx 请求 P95"),
-    stats: {
-      totalRequests: scalar(expressions[2].result), normalRequests: scalar(expressions[3].result), errorRequests: scalar(expressions[4].result),
-      normalAverage: scalar(expressions[5].result), errorAverage: scalar(expressions[6].result),
-      normalP95: scalar(expressions[0].result.map(sample => ({ ...sample, value: sample.values?.at(-1) }))),
-      errorP95: scalar(expressions[1].result.map(sample => ({ ...sample, value: sample.values?.at(-1) }))),
-    },
-  };
+  const result = await queryRange(`gateway_http_requests_seconds_bucket{${selector}}`, start - step, end, step);
+  const bucketIncrements = new Map<number, Map<string, number>>();
+  result.result.forEach(sample => {
+    const le = sample.metric.le;
+    if (!le) return;
+    let previous: number | undefined;
+    (sample.values || []).forEach(([time, raw]) => {
+      const current = Number(raw);
+      if (!Number.isFinite(current)) return;
+      const delta = previous === undefined ? current : current >= previous ? current - previous : current;
+      if (time > start && delta > 0) {
+        const byBucket = bucketIncrements.get(time) || new Map<string, number>();
+        byBucket.set(le, (byBucket.get(le) || 0) + delta);
+        bucketIncrements.set(time, byBucket);
+      }
+      previous = current;
+    });
+  });
+  const bounds = [...new Set(result.result.map(sample => sample.metric.le).filter((le): le is string => Boolean(le)))]
+    .sort((left, right) => (left === "+Inf" ? Infinity : Number(left)) - (right === "+Inf" ? Infinity : Number(right)));
+  const labels = bounds.map((_, index) => HTTP_DURATION_BUCKET_LABELS[index] || bounds[index]);
+  const points = [...bucketIncrements.entries()].sort(([left], [right]) => left - right).flatMap(([time, increments]) => {
+    let previousCumulative = 0;
+    let highestIndex = -1;
+    let highestCount = 0;
+    bounds.forEach((le, index) => {
+      const cumulative = increments.get(le) || 0;
+      const count = Math.max(0, cumulative - previousCumulative);
+      if (count > 0) {
+        highestIndex = index;
+        highestCount = count;
+      }
+      previousCumulative = cumulative;
+    });
+    return highestIndex < 0 ? [] : [{
+      time,
+      bucketIndex: highestIndex,
+      bucketLabel: labels[highestIndex] || "未知桶",
+      count: highestCount,
+    }];
+  });
+  return { points, bucketLabels: labels.length ? labels : [...HTTP_DURATION_BUCKET_LABELS], start, end, step };
 }
 
 /** 查询单个 Pod 的 JVM 内存、GC、线程、类和 Buffer 指标。
