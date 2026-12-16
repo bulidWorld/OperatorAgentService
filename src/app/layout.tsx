@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import CopilotProvider from "@/components/copilot-provider";
+import AppShell from "@/components/app-shell";
 export const metadata: Metadata = {
   title: "OperatorAgent · 智能运维",
   description: "Kubernetes Node 与 Pod 的 Prometheus 监控控制台",
@@ -16,7 +17,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN">
-      <body><CopilotProvider>{children}</CopilotProvider></body>
+      <body><CopilotProvider><AppShell>{children}</AppShell></CopilotProvider></body>
     </html>
   );
 }

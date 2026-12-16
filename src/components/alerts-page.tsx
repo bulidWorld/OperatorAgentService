@@ -1,21 +1,9 @@
 "use client";
 
-import {
-  BarChart3,
-  Bell,
-  Boxes,
-  ChevronDown,
-  Gauge,
-  Layers3,
-  Radio,
-  RefreshCw,
-  Server,
-  X,
-} from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { clearAlerts, getAlerts } from "@/generated/api";
 import type { components } from "@/generated/api.types";
-import FaultAgent from "@/components/fault-agent";
 import AlertDiagnosticDialog from "@/components/alert-diagnostic-dialog";
 
 type AlertRow = components["schemas"]["AlertRow"];
@@ -159,69 +147,8 @@ export default function AlertsPage() {
     }
   };
   return (
-    <div className="shell">
-      <aside>
-        <a className="brand" href="/operator-agent-service/">
-          <span className="brand-icon">
-            <Layers3 size={23} />
-          </span>
-          KubeScope<span className="brand-dot">•</span>
-        </a>
-        <div className="workspace">
-          <span className="workspace-icon">K</span>
-          <div>
-            <b>Kubernetes</b>
-            <small>Infrastructure workspace</small>
-          </div>
-          <ChevronDown size={14} />
-        </div>
-        <div className="nav-label">WORKSPACE</div>
-        <nav>
-          <a href="/operator-agent-service/?scope=nodes">
-            <Server size={18} />
-            Node 监控<span className="nav-count">↗</span>
-          </a>
-          <a href="/operator-agent-service/?scope=pods">
-            <Boxes size={18} />
-            Pod 监控<span className="nav-count">↗</span>
-          </a>
-
-          <a href="/operator-agent-service/http-metrics">
-            <BarChart3 size={18} />
-            REST 接口监控<span className="nav-count">↗</span>
-          </a>
-          <a href="/operator-agent-service/jvm">
-            <Gauge size={18} />
-            JVM 性能监控<span className="nav-count">↗</span>
-          </a>
-          <a
-            href="/operator-agent-service/alerts"
-            className="selected"
-            aria-current="page"
-          >
-            <Bell size={18} />
-            资源告警<span className="nav-count">{alerts.length}</span>
-          </a>
-        </nav>
-        <div className="side-bottom">
-          <div className="source">
-            <span className={`status-dot ${error ? "bad" : ""}`} />
-            <div>
-              <b>{source}</b>
-              <small>{error ? "连接待检查" : "数据源已连接"}</small>
-            </div>
-            <Radio size={16} />
-          </div>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <div className="breadcrumbs">
-            工作空间 <span>/</span> 集群监控 <span>/</span>
-            <b>资源告警</b>
-          </div>
-        </header>
-        <div className="content">
+    <>
+      <main className="content">
           <div className="page-heading">
             <div>
               <div className="eyebrow">KUBERNETES OBSERVABILITY</div>
@@ -242,7 +169,6 @@ export default function AlertsPage() {
               {error}
             </div>
           )}
-          <FaultAgent />
           <section className="panel alert-list">
             <div className="panel-heading">
               <div className="list-title">
@@ -497,8 +423,7 @@ export default function AlertsPage() {
               </button>
             </div>
           </section>
-        </div>
-      </main>
+        </main>
       {detailAlert && (
         <div
           className="alert-modal-backdrop"
@@ -564,6 +489,6 @@ export default function AlertsPage() {
           onClose={() => setDiagnosticAlertId(null)}
         />
       )}
-    </div>
+    </>
   );
 }

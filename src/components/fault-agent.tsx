@@ -632,7 +632,11 @@ const approvalOpener: { current: ((event: AgentRunEvent) => void) | null } = { c
  * 执行 FaultAgent 相关处理。
  * @returns 执行结果。
  */
-export default function FaultAgent() {
+/** 渲染运维 Agent 聊天，并可按告警 ID 自动发起诊断。
+ * @param props 可选的告警诊断 ID 和弹窗展示标记。
+ * @returns 包含聊天、执行时间线及历史侧栏的助手面板。
+ */
+export default function FaultAgent({ diagnosticAlertId, inDialog = false }: { diagnosticAlertId?: number; inDialog?: boolean }) {
   const { agent, isReady } = useAgent();
   const { activities, runUsers, results, runErrors, failedRuns, toolResults, messageText, artifactUpdates } = useAgentActivity(agent, isReady);
   const [expandedRuns, setExpandedRuns] = useState<Record<string, boolean>>({});
@@ -643,6 +647,18 @@ export default function FaultAgent() {
   const historyTrigger = useRef<HTMLButtonElement | null>(null);
   const [historyRunIds, setHistoryRunIds] = useState<string[]>([]);
   const historyCloseButton = useRef<HTMLButtonElement>(null);
+  const startedDiagnostic = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isReady || diagnosticAlertId === undefined || startedDiagnostic.current === diagnosticAlertId) return;
+    startedDiagnostic.current = diagnosticAlertId;
+    agent.addMessage({
+      id: `diagnose-alert-${diagnosticAlertId}-${Date.now()}`,
+      role: "user",
+      content: `请诊断告警 ID ${diagnosticAlertId}。`,
+    });
+    void agent.runAgent();
+  }, [agent, diagnosticAlertId, isReady]);
 
   useEffect(() => {
     if (historyOpen) historyCloseButton.current?.focus();
@@ -675,7 +691,7 @@ export default function FaultAgent() {
 
   // 聊天预览和历史抽屉共用活动数据，各自保留展开状态。
   return (
-    <section className="panel fault-agent">
+    <section className={`panel fault-agent${inDialog ? " fault-agent-dialog" : ""}`}>
       <div className="panel-heading">
         <div className="list-title">
           <h2>故障分析助手</h2>
@@ -691,7 +707,11 @@ export default function FaultAgent() {
             className="fault-agent-history"
             aria-labelledby={`${historyId}-title`}
             onKeyDown={(event) => {
-              if (event.key === "Escape" && !event.defaultPrevented) closeHistory();
+              if (event.key === "Escape" && !event.defaultPrevented) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeHistory();
+              }
             }}
           >
             <header className="fault-agent-history-heading">

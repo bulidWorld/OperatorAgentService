@@ -8,14 +8,9 @@ import {
   Bell,
   Search,
   RefreshCw,
-  ChevronDown,
   CircleHelp,
-  Layers3,
-  Radio,
   Check,
   TriangleAlert,
-  Gauge,
-  BarChart3,
 } from "lucide-react";
 import type { Dashboard as Data, Scope } from "@/lib/prometheus/business";
 import { getMonitor, getNodeStatus } from "@/generated/api";
@@ -158,102 +153,9 @@ export default function Dashboard({
         (b.cpu ?? -Infinity) - (a.cpu ?? -Infinity) ||
         a.name.localeCompare(b.name),
     );
-  const active = data?.alerts.filter((a) => a.state === "firing").length || 0;
+  const active = data?.alerts.filter((alert) => alert.state === "firing").length || 0;
   return (
-    <div className="shell">
-      <aside>
-        <a className="brand" href="/operator-agent-service/">
-          <span className="brand-icon">
-            <Layers3 size={23} />
-          </span>
-          智能运维<span className="brand-dot">•</span>
-        </a>
-        <div className="workspace">
-          <span className="workspace-icon">K</span>
-          <div>
-            <b>Kubernetes</b>
-            <small>Infrastructure workspace</small>
-          </div>
-          <ChevronDown size={14} />
-        </div>
-        <div className="nav-label">WORKSPACE</div>
-        <nav>
-          <a
-            href="/operator-agent-service/?scope=nodes"
-            aria-current={scope === "nodes" ? "page" : undefined}
-            className={scope === "nodes" ? "selected" : ""}
-          >
-            <Server size={18} />
-            Node 监控
-            <span className="nav-count">
-              {scope === "nodes" && data ? rows.length : "↗"}
-            </span>
-          </a>
-          <a
-            href="/operator-agent-service/?scope=pods"
-            aria-current={scope === "pods" ? "page" : undefined}
-            className={scope === "pods" ? "selected" : ""}
-          >
-            <Boxes size={18} />
-            Pod 监控
-            <span className="nav-count">
-              {scope === "pods" && data ? rows.length : "↗"}
-            </span>
-          </a>
-          <a href="/operator-agent-service/alerts">
-            <Bell size={18} />
-            资源告警<span className="nav-count">↗</span>
-          </a>
-          <a href="/operator-agent-service/http-metrics"><BarChart3 size={18} />REST 接口监控<span className="nav-count">↗</span></a>
-          <a href="/operator-agent-service/jvm"><Gauge size={18} />JVM 性能监控<span className="nav-count">↗</span></a>
-        </nav>
-        <div className="side-bottom">
-          <div className="source">
-            <span className={`status-dot ${error ? "bad" : ""}`} />
-            <div>
-              <b>Prometheus</b>
-              <small>
-                {error
-                  ? "连接待检查"
-                  : data?.mode === "demo"
-                    ? "演示数据源"
-                    : data
-                      ? "数据源已连接"
-                      : loading
-                        ? "正在连接…"
-                        : "暂无监控数据"}
-              </small>
-            </div>
-            <Radio size={16} />
-          </div>
-          <div className="side-foot">
-            <span className="avatar">OP</span>
-            <div>
-              <b>运维工作空间</b>
-              <small>OperatorAgent / v1.0</small>
-            </div>
-          </div>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <div className="breadcrumbs">
-            工作空间 <span>/</span> 集群监控 <span>/</span>
-            <b>{scope === "nodes" ? "Node" : "Pod"} 监控</b>
-          </div>
-          <div className="header-right">
-            <span className="live-chip">
-              <span className="status-dot" /> Prometheus
-            </span>
-            <span className="header-divider" />
-            <a href="/operator-agent-service/alerts" aria-label="查看告警">
-              <Bell size={18} />
-              {active > 0 && <i />}
-            </a>
-            <span className="avatar small">OP</span>
-          </div>
-        </header>
-        <div className="content">
+    <main className="content">
           <div className="page-heading">
             <div>
               <div className="eyebrow">KUBERNETES OBSERVABILITY</div>
@@ -554,9 +456,7 @@ export default function Dashboard({
                 : "等待监控数据"}
             </span>
           </footer>
-        </div>
-      </main>
-    </div>
+    </main>
   );
 }
 /** 渲染一个监控统计卡片。
