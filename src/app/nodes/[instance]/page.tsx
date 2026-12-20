@@ -88,9 +88,9 @@ export default async function NodeDetailPage({ params, searchParams }: {
             points: (sample.values || []).filter(([, value]) => Number.isFinite(Number(value))).map(([time, value]) => ({ time, value: Number(value) })),
           })));
           const title = definitionsForChart.map(definition => definition.title).join(" / ");
-          return { title, series, rate: definitionsForChart.some(definition => definition.rate), description: definitionsForChart.map(definition => `${definition.title}：${definition.note}`).join("；"), unit: definitionsForChart[0].unit };
+          return { title, keys: definitionsForChart.map(definition => definition.key), metricNames: Object.fromEntries(definitionsForChart.map(definition => [definition.key, definition.title])), series, rate: definitionsForChart.some(definition => definition.rate), description: definitionsForChart.map(definition => `${definition.title}：${definition.note}`).join("；"), unit: definitionsForChart[0].unit };
         });
-      return <NodeMetricPanel key={group.key} group={group.key} title={group.title} charts={charts} range={range} selections={selections} global={{ minutes, step: stepSelection, from: globalFrom, to: globalTo }} />;
+      return <NodeMetricPanel key={group.key} group={group.key} title={group.title} charts={charts} range={range} />;
     })}</div>)}</div>
     <footer>更新于 {new Date(detail.updatedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })} · 数据来源 Prometheus / node-exporter</footer>
   </main>;

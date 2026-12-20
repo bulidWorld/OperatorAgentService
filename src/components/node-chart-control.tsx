@@ -1,100 +1,25 @@
 "use client";
-import { MANUAL_STEPS, queryStep } from "@/lib/chart";
-import type {
-  NodeGroup,
-  NodeGroupSelection,
-} from "@/lib/prometheus/node-detail";
-import NodeCustomRange from "@/components/node-custom-range";
+import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { MANUAL_STEPS, type StepSelection } from "@/lib/chart";
 
-/** 渲染单个 Node 指标组的 step 和时间范围控件。
- * @param group 当前图表组名称。
- * @param selections 所有图表组当前选中的查询范围。
- * @param global 全局时间范围、step 和自定义起止时间。
- * @returns GET 表单形式的图表组控件。
+/** 渲染图表分组的查询范围和 step 控件。
+ * @param props 分组名称、选中值、加载状态和查询回调。
+ * @returns 可单独提交该图表分组查询的控件。
  */
-export default function NodeChartControl({
-  group,
-  selections,
-  global,
-}: {
-  group: NodeGroup;
-  selections: Record<NodeGroup, NodeGroupSelection>;
-  global: NodeGroupSelection;
+export default function NodeChartControl({ group, minutes, step, loading, onQuery }: {
+  group: string; minutes: number; step: StepSelection; loading: boolean;
+  onQuery: (minutes: number, step: StepSelection) => void;
 }) {
-  const selected = selections[group];
-  /** 将秒数转成 step 控件使用的标签。
-   * @param seconds 采样间隔，单位为秒。
-   * @returns 1min、5min 或以秒表示的标签。
-   */
-  const label = (seconds: number) =>
-    seconds === 60 ? "1min" : seconds === 300 ? "5min" : `${seconds}s`;
-  return (
-    <form className="node-chart-controls" method="get">
-      <input type="hidden" name="minutes" value={global.minutes} />
-      <input type="hidden" name="step" value={global.step} />
-      <input type="hidden" name="From" value={global.from ?? ""} />
-      <input type="hidden" name="To" value={global.to ?? ""} />
-      {Object.entries(selections)
-        .filter(([key]) => key !== group)
-        .flatMap(([key, value]) => [
-          <input
-            key={`${key}-minutes`}
-            type="hidden"
-            name={`${key}Minutes`}
-            value={value.minutes}
-          />,
-          <input
-            key={`${key}-step`}
-            type="hidden"
-            name={`${key}Step`}
-            value={value.step}
-          />,
-          <input
-            key={`${key}-from`}
-            type="hidden"
-            name={`${key}From`}
-            value={value.from ?? ""}
-          />,
-          <input
-            key={`${key}-to`}
-            type="hidden"
-            name={`${key}To`}
-            value={value.to ?? ""}
-          />,
-        ])}
-      <label>
-        step 粒度{" "}
-        <select
-          name={`${group}Step`}
-          aria-label={`${group} step 粒度`}
-          defaultValue={selected.step}
-          onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        >
-          <option value="auto">
-            自动（
-            {label(
-              queryStep(
-                selected.from !== undefined && selected.to !== undefined
-                  ? (selected.to - selected.from) / 60
-                  : selected.minutes,
-                "auto",
-              ),
-            )}
-            ）
-          </option>
-          {MANUAL_STEPS.map((step) => (
-            <option key={step} value={step}>
-              {label(step)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <NodeCustomRange
-        prefix={group}
-        from={selected.from}
-        to={selected.to}
-        minutes={selected.minutes}
-      />
-    </form>
-  );
+  const [draftMinutes, setDraftMinutes] = useState(minutes);
+  const [draftStep, setDraftStep] = useState<StepSelection>(step);
+  return <div className="node-chart-controls">
+    <label>时间范围 <select aria-label={`${group}时间范围`} value={draftMinutes} onChange={event => setDraftMinutes(Number(event.target.value))}>
+      <option value={15}>15 分钟</option><option value={60}>1 小时</option><option value={360}>6 小时</option><option value={1440}>24 小时</option>
+    </select></label>
+    <label>step 粒度 <select aria-label={`${group} step 粒度`} value={draftStep} onChange={event => setDraftStep(event.target.value === "auto" ? "auto" : Number(event.target.value) as StepSelection)}>
+      <option value="auto">自动</option>{MANUAL_STEPS.map(value => <option key={value} value={value}>{value} 秒</option>)}
+    </select></label>
+    <button type="button" onClick={() => onQuery(draftMinutes, draftStep)} disabled={loading}><RefreshCw size={14} className={loading ? "spin" : ""} />{loading ? "查询中" : "查询"}</button>
+  </div>;
 }

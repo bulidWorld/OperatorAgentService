@@ -63,7 +63,7 @@ export function formatMetric(value: number, unit: ChartUnit, precise = false): s
    * @param n 要格式化的数值。
    * @returns 使用 zh-CN 分组格式化的数字字符串。
    */
-  const format = (n: number) => n.toLocaleString("zh-CN", { maximumFractionDigits: precise ? 6 : 2 });
+  const format = (n: number) => n.toLocaleString("zh-CN", { maximumFractionDigits: unit === "number" ? 0 : precise ? 6 : 2 });
   if (unit === "bytes" || unit === "bytes/s") {
     const index = Math.min(4, Math.max(0, Math.floor(Math.log2(Math.max(Math.abs(value), 1)) / 10)));
     return `${format(value / 1024 ** index)} ${["B", "KiB", "MiB", "GiB", "TiB"][index]}${unit === "bytes/s" ? "/s" : ""}`;

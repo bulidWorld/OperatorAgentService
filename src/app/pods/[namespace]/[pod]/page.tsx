@@ -259,6 +259,8 @@ export default async function PodDetailPage({
               const group = layout.find((item) => item.key === key)!;
               const range = detail.groups[group.key];
               const charts = group.charts.map((keys) => ({
+                keys,
+                metricNames: Object.fromEntries(keys.map(metric => [metric, definitions[metric].title])),
                 title: keys
                   .map((metric) => definitions[metric].title)
                   .join(" / "),
@@ -286,18 +288,6 @@ export default async function PodDetailPage({
                   title={group.title}
                   charts={charts}
                   range={range}
-                  selections={
-                    selections as unknown as Record<
-                      NodeGroup,
-                      NodeGroupSelection
-                    >
-                  }
-                  global={{
-                    minutes,
-                    step: stepSelection,
-                    from: globalFrom,
-                    to: globalTo,
-                  }}
                 />
               );
             })}

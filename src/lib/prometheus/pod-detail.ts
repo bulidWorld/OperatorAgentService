@@ -121,6 +121,7 @@ function extractRestartEvents(restartSamples: Sample[], start: number, end: numb
  * @param minutes 全局时间范围，单位为分钟，默认 60。
  * @param stepSelection 全局采样间隔选择，默认自动计算。
  * @param selections 各指标分组的时间范围、间隔或自定义起止时间。
+ * @param onlyGroup 仅查询指定指标组；省略时查询全部指标组和重启记录。
  * @returns Pod 指标、分组范围、更新时间和失败指标列表。
  * @throws Pod 名称或时间范围无效，或全部指标查询失败时抛出错误。
  */
@@ -139,6 +140,7 @@ export async function getPodDetail(
   minutes = 60,
   stepSelection: StepSelection = "auto",
   selections?: Partial<Record<PodGroup, NodeGroupSelection>>,
+  onlyGroup?: PodGroup,
 ): Promise<PodDetail> {
   if (
     !namespace ||
@@ -185,7 +187,7 @@ export async function getPodDetail(
           keys.map((key) => [key, group]),
         ),
       ) as Record<PodMetric, PodGroup>;
-      const keys = Object.keys(podDetailQueries(namespace, pod)) as PodMetric[];
+      const keys = (Object.keys(podDetailQueries(namespace, pod)) as PodMetric[]).filter(key => !onlyGroup || metricGroups[key] === onlyGroup);
       const restartWindowEnd = Math.floor(Date.now() / 30) * 30;
       const restartWindowStart = restartWindowEnd - 24 * 60 * 60;
       const restartQueryStart = restartWindowStart - 30;
@@ -202,7 +204,7 @@ export async function getPodDetail(
             );
           }),
         ),
-        queryRange(`kube_pod_container_status_restarts_total{${selector}}`, restartQueryStart, restartWindowEnd, 30)
+        onlyGroup ? Promise.resolve([] as Sample[]) : queryRange(`kube_pod_container_status_restarts_total{${selector}}`, restartQueryStart, restartWindowEnd, 30)
           .then((result) => result.result)
           .catch((error) => { errorLog("pod.restart_history.failed", error, { namespace, pod }); return null; }),
       ]);

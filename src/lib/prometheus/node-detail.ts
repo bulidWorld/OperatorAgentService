@@ -89,6 +89,7 @@ export type NodeDetail = {
  * @param minutes 全局时间范围，单位为分钟，默认 60。
  * @param stepSelection 全局图表采样间隔，默认自动计算。
  * @param selections 各图表组独立的时间范围、间隔或自定义起止时间。
+ * @param onlyGroup 仅查询指定图表组；省略时查询所有组。
  * @returns 节点详情、分组范围、采样间隔和查询警告。
  * @throws 时间范围无效或所有指标查询均失败时抛出错误。
  */
@@ -105,6 +106,7 @@ export async function getNodeDetail(
   minutes = 60,
   stepSelection: StepSelection = "auto",
   selections?: Partial<Record<NodeGroup, NodeGroupSelection>>,
+  onlyGroup?: NodeGroup,
 ): Promise<NodeDetail> {
   if (!(TIME_RANGES as readonly number[]).includes(minutes))
     throw new Error("无效的时间范围");
@@ -160,9 +162,9 @@ export async function getNodeDetail(
           keys.map((key) => [key, group]),
         ),
       ) as Record<keyof ReturnType<typeof nodeDetailQueries>, NodeGroup>;
-      const entries = Object.keys(
+      const entries = (Object.keys(
         nodeDetailQueries(instance, windowSeconds),
-      ) as (keyof ReturnType<typeof nodeDetailQueries>)[];
+      ) as (keyof ReturnType<typeof nodeDetailQueries>)[]).filter(key => !onlyGroup || metricGroups[key] === onlyGroup);
       const results = await Promise.allSettled(
         entries.map((key) => {
           const group = groups[metricGroups[key]];

@@ -19,7 +19,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: web
-          image: lingxi.image.io/kunpeng/operator-agent/operator-agent-service:snapshot-0.0.1-20261214110351
+          image: lingxi.image.io/kunpeng/operator-agent/operator-agent-service:snapshot-0.0.1-20261220090104
           ports:
             - containerPort: 9090
           envFrom:

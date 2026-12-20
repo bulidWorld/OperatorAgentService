@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { BarChart3, Bell, Bot, Boxes, ChevronDown, Gauge, Layers3, Radio, Server } from "lucide-react";
+import { BarChart3, Bell, Bot, Boxes, ChevronDown, Gauge, Layers3, Radio, Server, HardDrive } from "lucide-react";
 
 /** 将当前 URL 中的 scope 同步到共享侧栏状态。
  * @param onScopeChange 收到 Node/Pod 页面范围后的更新回调。
@@ -37,10 +37,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [queryScope, setQueryScope] = useState<"nodes" | "pods">("nodes");
   const updateScope = useCallback((scope: "nodes" | "pods") => setQueryScope(scope), []);
   const scope = pathname.startsWith("/pods/") ? "pods" : queryScope;
-  const title = pathname === "/" ? scope === "nodes" ? "节点监控" : "容器监控" : pathname.startsWith("/pods/") ? "容器详情" : pathname.startsWith("/nodes/") ? "节点详情" : pathname.startsWith("/alerts") ? "告警中心" : pathname.startsWith("/agent") ? "智能运维" : pathname.startsWith("/http-metrics") ? "接口监控" : pathname.startsWith("/jvm") ? "应用监控" : "工作空间";
+  const title = pathname === "/" ? scope === "nodes" ? "节点监控" : "容器监控" : pathname.startsWith("/disk-monitor") ? "磁盘监控" : pathname.startsWith("/pods/") ? "容器详情" : pathname.startsWith("/nodes/") ? "节点详情" : pathname.startsWith("/alerts") ? "告警中心" : pathname.startsWith("/agent") ? "智能运维" : pathname.startsWith("/http-metrics") ? "接口监控" : pathname.startsWith("/jvm") ? "应用监控" : "工作空间";
   const menu = [
     { href: "/?scope=nodes", label: "节点监控", icon: Server },
     { href: "/?scope=pods", label: "容器监控", icon: Boxes },
+    { href: "/disk-monitor", label: "磁盘监控", icon: HardDrive },
     { href: "/http-metrics", label: "接口监控", icon: BarChart3 },
     { href: "/jvm", label: "应用监控", icon: Gauge },
     { href: "/alerts", label: "告警中心", icon: Bell },

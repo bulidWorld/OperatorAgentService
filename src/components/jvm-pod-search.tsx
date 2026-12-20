@@ -19,7 +19,7 @@ export function JvmPodSearch({ children }: { children: React.ReactNode }) {
   }, [children, query]);
   return <div className="jvm-pod-list-body">
     <label className="jvm-search"><Search size={16} /><input aria-label="搜索 Pod 或命名空间" placeholder="搜索 Pod 或命名空间" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-    <div className="jvm-table-head"><span>实例</span><span>堆内存使用</span><span>活跃线程</span><span>命名空间</span><span></span></div>
+    <div className="jvm-table-head"><span>Pod 实例 / 应用类型</span><span>内存使用</span><span>活跃线程</span><span>命名空间</span><span></span></div>
     <div className="jvm-rows">{rows}</div>
   </div>;
 }
