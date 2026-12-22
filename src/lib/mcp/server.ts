@@ -10,10 +10,6 @@ import {
 import { getStoredAlertDetails, getStoredAlerts } from "../kubernetes-events";
 import { getPodDetails, getPods } from "../kubernetes-pods";
 import {
-  query as queryPrometheus,
-  queryRange as queryPrometheusRange,
-} from "../prometheus/http";
-import {
   getMcpCallers,
   getMcpContract,
   type McpCaller,
@@ -21,6 +17,7 @@ import {
 } from "./contract";
 import { getPodUid, restartPod } from "../kubernetes-restart";
 import { businessLog, errorLog } from "../logger";
+import { queryPerformance, type PerformanceKind } from "../prometheus/performance";
 
 const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: true });
 addFormats(ajv);
@@ -28,7 +25,12 @@ const compiled = new Map<string, ReturnType<typeof ajv.compile>>();
 const requestCounts = new Map<string, { start: number; count: number }>();
 const TOOL_SCOPES: Record<string, string> = {
   query_alerts: "mcp:read",
-  query_promql: "mcp:read",
+  query_cpu_metrics: "mcp:read",
+  query_disk_metrics: "mcp:read",
+  query_io_metrics: "mcp:read",
+  query_java_metrics: "mcp:read",
+  query_python_metrics: "mcp:read",
+  query_http_metrics: "mcp:read",
   query_alert_details: "mcp:read",
   query_pods: "mcp:read",
   query_pod_details: "mcp:read",
@@ -227,31 +229,21 @@ async function execute(
       } while (cursor);
       return { total: alerts.length, alerts };
     }
-    case "query_promql": {
-      const promql = String(args.promql).trim();
-      const rangeMinutes = args.rangeMinutes as number | undefined;
-      const stepSeconds = args.stepSeconds as number | undefined;
-      if (rangeMinutes === undefined) {
-        if (stepSeconds !== undefined)
-          throw Object.assign(new Error("区间查询需要同时指定 rangeMinutes"), {
-            code: "INVALID_PARAMS",
-          });
-        return { mode: "instant", promql, ...(await queryPrometheus(promql)) };
-      }
-      const step = stepSeconds ?? 60;
-      const end = Math.floor(Date.now() / 1000);
-      const start = end - rangeMinutes * 60;
-      if (Math.ceil((end - start) / step) > 3000)
-        throw Object.assign(new Error("区间采样点过多"), {
-          code: "INVALID_PARAMS",
-        });
-      return {
-        mode: "range",
-        promql,
-        rangeMinutes,
-        stepSeconds: step,
-        ...(await queryPrometheusRange(promql, start, end, step)),
+    case "query_cpu_metrics":
+    case "query_disk_metrics":
+    case "query_io_metrics":
+    case "query_java_metrics":
+    case "query_python_metrics":
+    case "query_http_metrics": {
+      const kindByTool: Record<string, PerformanceKind> = {
+        query_cpu_metrics: "cpu",
+        query_disk_metrics: "disk",
+        query_io_metrics: "io",
+        query_java_metrics: "java",
+        query_python_metrics: "python",
+        query_http_metrics: "http",
       };
+      return queryPerformance(kindByTool[tool.name], args as Parameters<typeof queryPerformance>[1]);
     }
     case "query_alert_details": {
       const detail = await getStoredAlertDetails(Number(args.id));
@@ -504,7 +496,9 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
           >;
           const result = await execute(tool, caller, args);
           validToolResult(tool, result);
-          const serialized = JSON.stringify(result);
+          const serialized = tool.name.endsWith("_metrics")
+            ? JSON.stringify(result, null, 2)
+            : JSON.stringify(result);
           if (Buffer.byteLength(serialized, "utf8") > 1024 * 1024)
             throw Object.assign(new Error("RESULT_TOO_LARGE"), {
               code: "RESULT_TOO_LARGE",

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { duration, formatMetric, nearestPoint, type ChartSeries, type ChartUnit } from "@/lib/chart";
+import CopyChartButton from "@/components/copy-chart-button";
 const COLORS = ["#0eae9a", "#4687e8", "#e69525", "#9c6ade", "#dd637f", "#607d8b"];
 /** 绘制可悬停、触摸、键盘查看数值的 SVG 时间序列图。
  * @param series 要显示的曲线及其采样点。
@@ -22,9 +23,14 @@ export default function TimeSeriesChart({ series, step, unit, title, description
   const [hidden, setHidden] = useState<Set<number>>(() => new Set());
   const visible = series.map((item, index) => ({ item, index })).filter(({ index }) => !hidden.has(index));
   const all = visible.flatMap(({ item }) => item.points);
-  const from = start ?? Math.min(...all.map(point => point.time));
-  const to = end ?? Math.max(...all.map(point => point.time));
+  const from = start ?? (all.length ? Math.min(...all.map(point => point.time)) : 0);
+  const to = end ?? (all.length ? Math.max(...all.map(point => point.time)) : 0);
   const span = Math.max(to - from, step);
+  const copyText = [
+    `图表：${title}`, description ? `说明：${description}` : "", `横坐标：采样时间（Unix 秒及上海时区）`, `纵坐标：指标值（单位：${unit}）`, `查询范围：${new Date(from * 1000).toISOString()} 至 ${new Date(to * 1000).toISOString()}`, `采样间隔：${step} 秒${windowSeconds ? `；rate 窗口：${windowSeconds} 秒` : ""}`,
+    ["时间（Unix 秒）", "时间（Asia/Shanghai）", ...visible.map(({ item }) => `${item.name}（${unit}）`)].join("\t"),
+    ...[...new Set(visible.flatMap(({ item }) => item.points.map(point => point.time)))].sort((a, b) => a - b).map(time => [time, new Date(time * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }), ...visible.map(({ item }) => item.points.find(point => point.time === time)?.value ?? "")].join("\t")),
+  ].filter(Boolean).join("\n");
   const max = Math.max(...all.map(point => point.value), unit === "percent" ? 100 : 0.001) * 1.08;
   /** 将 Unix 秒时间映射到 SVG 横坐标。
    * @param time 采样点时间，Unix 秒。
@@ -41,6 +47,7 @@ export default function TimeSeriesChart({ series, step, unit, title, description
   })).filter(item => item.point && Math.abs(item.point.time - cursor) <= step / 2 + 0.001);
   const selectedTime = selected[0]?.point?.time;
   return <div className="series-chart">
+    <CopyChartButton text={copyText} />
     <div className="chart-info"><span>{title}</span><span className="chart-info-tip" tabIndex={0} aria-label={`${title}说明`}>ⓘ<span className="chart-info-content" role="tooltip">{description && <span>{description}<br /></span>}计算粒度 · step={duration(step)}{windowSeconds ? <span> · rate 窗口 {duration(windowSeconds)}</span> : null}</span></span></div>
     {!all.length ? <div className="chart-empty">{hidden.size === series.length && series.length ? "已隐藏全部曲线，可点击图例重新显示" : loading ? "正在加载指标…" : "暂无采集数据"}</div> : <>
       <svg viewBox="0 0 800 220" role="img" aria-label={`${title}时间序列图`} tabIndex={0}

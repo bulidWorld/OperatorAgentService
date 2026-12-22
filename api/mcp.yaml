@@ -9,7 +9,8 @@ document:
   formatNotes:
   - MCP 没有规定 YAML 接口文档格式；本文件是工具与服务端执行契约，不是 OpenAPI，也不是 MCP SDK 可直接加载的配置。
   - tools 数组中的对象采用 MCP Tool 字段；每项的 _meta[com.zhiwenxia/approval] 按 models/mtap-tool.schema.yaml 描述风险、交互展示与执行语义。
-  - inputSchema 从当前 Zod 定义以 input 模式导出；outputSchema 描述成功结果的核心字段。
+  - inputSchema 与 outputSchema 由本契约定义，并在 MCP 服务加载时校验 MTAP 工具元数据。
+  - tools/call 的 text 内容为缩进 2 个空格的 JSON；性能工具结果以 metrics 数组分别呈现多项指标，不将所有数据压成单条样本对象。
   - 本服务执行授权调用者提供的工具，不负责 LangGraph 流程决策。
 server:
   name: operator-agent-service
@@ -54,7 +55,12 @@ server:
     principal: 每个凭证映射稳定 callerId 和允许工具；tools 取 mcp:read、mcp:restart 或 ALL 通配。每次 tools/list 和 tools/call 均校验。
     toolScopes:
       query_alerts: mcp:read
-      query_promql: mcp:read
+      query_cpu_metrics: mcp:read
+      query_disk_metrics: mcp:read
+      query_io_metrics: mcp:read
+      query_java_metrics: mcp:read
+      query_python_metrics: mcp:read
+      query_http_metrics: mcp:read
       query_alert_details: mcp:read
       query_pods: mcp:read
       query_pod_details: mcp:read
@@ -99,10 +105,9 @@ executionRules:
   - 保留当前内部每页 500 条、遍历分页并返回 total 和 alerts 的行为；调用参数暂不增加 limit/cursor。
   - includeResolved 省略或 false 仅返回活动告警；true 包含已恢复记录。from/to 为含时区 ISO 8601 字符串，时间含义沿用当前数据库筛选。
   - MCP 工具最多返回 1 MiB，告警结果累计限制为 5000 条；超限返回 RESULT_TOO_LARGE，不得静默截断后仍宣称 total 为全部结果数。
-  query_promql:
-  - promql 在执行前 trim；未传 rangeMinutes 为即时查询，单传 stepSeconds 为参数错误。
-  - 区间以服务端当前时间为终点，stepSeconds 缺省 60；ceil(rangeMinutes*60/stepSeconds)>3000 时拒绝。
-  - JSON Schema 范围约束之外的跨字段校验由执行层保留；参数问题通过工具结果 errorMessage 返回。
+  query_performance:
+  - 六个性能工具只执行内置指标 PromQL，不接受任意 promql 字符串；筛选参数作为 Prometheus 标签精确匹配。
+  - minutes 省略时返回即时样本；填写后同时返回历史序列，区间终点为服务端当前时间，stepSeconds 缺省 60。
   query_pods:
   - 查询所有命名空间的 Pod；containerName 省略或为空时返回全部 Pod，否则按 Pod 中任一容器名称不区分大小写的子串匹配过滤。
   query_pod_details:
@@ -210,51 +215,366 @@ tools:
       security:
         riskLevel: low
         approvalMode: none
-- name: query_promql
-  description: 使用 PromQL 查询 Prometheus 指标。适用于 CPU、内存、磁盘、网络、Pod/Node 状态等自定义指标查询。模型负责生成 PromQL；默认执行即时查询。需要趋势时设置 rangeMinutes
-    和 stepSeconds 执行区间查询。只读查询，不会修改监控数据。
+- name: query_cpu_metrics
+  title: 查询 CPU 性能
+  description: 查询节点 CPU 使用率、Pod CPU 使用量（核）及 Pod CPU 限额使用率。instance 精确匹配 Node exporter instance 标签；namespace 和 pod 精确匹配 Pod 标签。minutes 可选，填写后附带历史序列。输出包含多个具名指标、单位、PromQL、即时样本和可选 history。只读。
   inputSchema:
     type: object
     properties:
-      promql:
+      namespace:
+        description: Kubernetes namespace，精确匹配 Pod 标签。
         type: string
         minLength: 1
-        maxLength: 4000
-      rangeMinutes:
+      pod:
+        description: Pod 名称，精确匹配 pod 标签；建议同时传 namespace。
+        type: string
+        minLength: 1
+      instance:
+        description: 节点 Node exporter instance 标签，精确匹配节点 CPU。
+        type: string
+        minLength: 1
+      minutes:
+        description: 可选历史窗口分钟数；省略时仅查询即时样本。
         type: integer
         minimum: 1
         maximum: 1440
       stepSeconds:
+        description: 历史采样间隔秒数，默认 60；仅在 minutes 已填写时生效。
         type: integer
         minimum: 15
         maximum: 3600
-    required:
-    - promql
   outputSchema:
     type: object
     properties:
-      mode:
+      category:
         type: string
-        enum:
-        - instant
-        - range
-      promql:
-        type: string
-      resultType:
-        type: string
-      result:
+        description: 性能指标类别。
+      filters:
+        type: object
+        description: 本次调用的筛选和时间范围参数。
+      metrics:
         type: array
-        items: {}
-        description: Prometheus 原始 result；vector/matrix 为对象数组，scalar/string 为时间戳和值组成的二元数组。
-      rangeMinutes:
+        description: 多项具名指标；每项包含单位、PromQL、即时样本和可选历史序列。
+        items:
+          type: object
+          properties:
+            name: { type: string, description: 指标展示名称。 }
+            promql: { type: string, description: 服务端实际执行的 PromQL 表达式。 }
+            unit: { type: string, description: 指标单位或原始样本说明。 }
+            resultType: { type: string, description: Prometheus 返回类型。 }
+            result: { type: array, items: {}, description: 即时查询的 Prometheus 原始样本。 }
+            history: { type: array, items: {}, description: 可选区间查询的 Prometheus 原始时间序列。 }
+          required: [name, promql, unit, resultType, result]
+          additionalProperties: true
+    required: [category, filters, metrics]
+    additionalProperties: true
+  annotations:
+    readOnlyHint: true
+    destructiveHint: false
+    idempotentHint: true
+    openWorldHint: true
+  _meta:
+    com.zhiwenxia/approval:
+      schemaVersion: 1
+      security:
+        riskLevel: low
+        approvalMode: none
+- name: query_disk_metrics
+  title: 查询磁盘性能
+  description: 查询节点文件系统使用率、可用/总容量，以及 Pod 容器可写层用量。instance 用于节点指标，namespace 与 pod 用于 Pod 指标；均为精确匹配。minutes 可选并返回历史序列。只读。
+  inputSchema:
+    type: object
+    properties:
+      namespace:
+        description: Kubernetes namespace，精确匹配 Pod 标签。
+        type: string
+        minLength: 1
+      pod:
+        description: Pod 名称，精确匹配 pod 标签；建议同时传 namespace。
+        type: string
+        minLength: 1
+      instance:
+        description: 节点 Node exporter instance 标签，精确匹配节点磁盘。
+        type: string
+        minLength: 1
+      minutes:
+        description: 可选历史窗口分钟数；省略时仅查询即时样本。
         type: integer
+        minimum: 1
+        maximum: 1440
       stepSeconds:
+        description: 历史采样间隔秒数，默认 60；仅在 minutes 已填写时生效。
         type: integer
-    required:
-    - mode
-    - promql
-    - resultType
-    - result
+        minimum: 15
+        maximum: 3600
+  outputSchema:
+    type: object
+    properties:
+      category:
+        type: string
+        description: 性能指标类别。
+      filters:
+        type: object
+        description: 本次调用的筛选和时间范围参数。
+      metrics:
+        type: array
+        description: 多项具名指标；每项包含单位、PromQL、即时样本和可选历史序列。
+        items:
+          type: object
+          properties:
+            name: { type: string, description: 指标展示名称。 }
+            promql: { type: string, description: 服务端实际执行的 PromQL 表达式。 }
+            unit: { type: string, description: 指标单位或原始样本说明。 }
+            resultType: { type: string, description: Prometheus 返回类型。 }
+            result: { type: array, items: {}, description: 即时查询的 Prometheus 原始样本。 }
+            history: { type: array, items: {}, description: 可选区间查询的 Prometheus 原始时间序列。 }
+          required: [name, promql, unit, resultType, result]
+          additionalProperties: true
+    required: [category, filters, metrics]
+    additionalProperties: true
+  annotations:
+    readOnlyHint: true
+    destructiveHint: false
+    idempotentHint: true
+    openWorldHint: true
+  _meta:
+    com.zhiwenxia/approval:
+      schemaVersion: 1
+      security:
+        riskLevel: low
+        approvalMode: none
+- name: query_io_metrics
+  title: 查询磁盘与网络 IO
+  description: 查询节点磁盘读写吞吐、读写 IOPS、磁盘忙碌率近似值，以及网络收发吞吐。instance 精确匹配 Node exporter instance 标签。rate 固定使用 5 分钟窗口；minutes 可选用于返回历史采样。吞吐单位字节/秒，IOPS 为次/秒。只读。
+  inputSchema:
+    type: object
+    properties:
+      instance:
+        description: 精确匹配 Node exporter 的 instance 标签。
+        type: string
+        minLength: 1
+      minutes:
+        description: 可选历史窗口分钟数；省略时仅查询即时样本。
+        type: integer
+        minimum: 1
+        maximum: 1440
+      stepSeconds:
+        description: 历史采样间隔秒数，默认 60；仅在 minutes 已填写时生效。
+        type: integer
+        minimum: 15
+        maximum: 3600
+  outputSchema:
+    type: object
+    properties:
+      category:
+        type: string
+        description: 性能指标类别。
+      filters:
+        type: object
+        description: 本次调用的筛选和时间范围参数。
+      metrics:
+        type: array
+        description: 多项具名指标；每项包含单位、PromQL、即时样本和可选历史序列。
+        items:
+          type: object
+          properties:
+            name: { type: string, description: 指标展示名称。 }
+            promql: { type: string, description: 服务端实际执行的 PromQL 表达式。 }
+            unit: { type: string, description: 指标单位或原始样本说明。 }
+            resultType: { type: string, description: Prometheus 返回类型。 }
+            result: { type: array, items: {}, description: 即时查询的 Prometheus 原始样本。 }
+            history: { type: array, items: {}, description: 可选区间查询的 Prometheus 原始时间序列。 }
+          required: [name, promql, unit, resultType, result]
+          additionalProperties: true
+    required: [category, filters, metrics]
+    additionalProperties: true
+  annotations:
+    readOnlyHint: true
+    destructiveHint: false
+    idempotentHint: true
+    openWorldHint: true
+  _meta:
+    com.zhiwenxia/approval:
+      schemaVersion: 1
+      security:
+        riskLevel: low
+        approvalMode: none
+- name: query_java_metrics
+  title: 查询 Java 应用性能
+  description: 查询 JVM 堆内存使用/提交、活动线程、GC 停顿次数/耗时、GC CPU 占比和已加载类数。namespace 与 pod 精确筛选应用实例；不填则查询所有可见 JVM 实例。GC 次数和耗时按 stepSeconds 窗口计算，默认 60 秒；minutes 填写后返回历史采样，历史采样间隔也由 stepSeconds 指定。内存单位字节，GC 占比范围 0 到 1。只读。
+  inputSchema:
+    type: object
+    properties:
+      namespace:
+        description: Kubernetes namespace，精确匹配 JVM namespace 标签。
+        type: string
+        minLength: 1
+      pod:
+        description: Java Pod 名称，精确匹配 pod 标签；建议同时传 namespace。
+        type: string
+        minLength: 1
+      minutes:
+        description: 历史数据查询范围分钟数；设置后返回历史采样。GC 增量窗口由 stepSeconds 指定。
+        type: integer
+        minimum: 1
+        maximum: 1440
+      stepSeconds:
+        description: GC 次数/耗时的增量窗口及历史采样间隔秒数，默认 60；minutes 省略时仍用于即时 GC 增量计算。
+        type: integer
+        minimum: 15
+        maximum: 3600
+  outputSchema:
+    type: object
+    properties:
+      category:
+        type: string
+        description: 性能指标类别。
+      filters:
+        type: object
+        description: 本次调用的筛选和时间范围参数。
+      metrics:
+        type: array
+        description: 多项具名指标；每项包含单位、PromQL、即时样本和可选历史序列。
+        items:
+          type: object
+          properties:
+            name: { type: string, description: 指标展示名称。 }
+            promql: { type: string, description: 服务端实际执行的 PromQL 表达式。 }
+            unit: { type: string, description: 指标单位或原始样本说明。 }
+            resultType: { type: string, description: Prometheus 返回类型。 }
+            result: { type: array, items: {}, description: 即时查询的 Prometheus 原始样本。 }
+            history: { type: array, items: {}, description: 可选区间查询的 Prometheus 原始时间序列。 }
+          required: [name, promql, unit, resultType, result]
+          additionalProperties: true
+    required: [category, filters, metrics]
+    additionalProperties: true
+  annotations:
+    readOnlyHint: true
+    destructiveHint: false
+    idempotentHint: true
+    openWorldHint: true
+  _meta:
+    com.zhiwenxia/approval:
+      schemaVersion: 1
+      security:
+        riskLevel: low
+        approvalMode: none
+- name: query_python_metrics
+  title: 查询 Python 应用性能
+  description: 查询 Python auto-test-service 作业的进程 RSS/虚拟内存、CPU 核数、活动线程、Asyncio 活动任务、事件循环延迟及 GC 停顿次数/耗时。namespace 与 pod 精确匹配应用实例；固定 job="auto-test-service"。GC 次数和耗时按 stepSeconds 窗口计算，默认 60 秒；minutes 填写后返回历史采样，历史采样间隔也由 stepSeconds 指定。内存单位字节、CPU 单位核、延迟单位秒。只读。
+  inputSchema:
+    type: object
+    properties:
+      namespace:
+        description: Kubernetes namespace，精确匹配应用 namespace 标签。
+        type: string
+        minLength: 1
+      pod:
+        description: Python Pod 名称，精确匹配 pod 标签；建议同时传 namespace。
+        type: string
+        minLength: 1
+      minutes:
+        description: 历史数据查询范围分钟数；设置后返回历史采样。GC 增量窗口由 stepSeconds 指定。
+        type: integer
+        minimum: 1
+        maximum: 1440
+      stepSeconds:
+        description: GC 次数/耗时的增量窗口及历史采样间隔秒数，默认 60；minutes 省略时仍用于即时 GC 增量计算。
+        type: integer
+        minimum: 15
+        maximum: 3600
+  outputSchema:
+    type: object
+    properties:
+      category:
+        type: string
+        description: 性能指标类别。
+      filters:
+        type: object
+        description: 本次调用的筛选和时间范围参数。
+      metrics:
+        type: array
+        description: 多项具名指标；每项包含单位、PromQL、即时样本和可选历史序列。
+        items:
+          type: object
+          properties:
+            name: { type: string, description: 指标展示名称。 }
+            promql: { type: string, description: 服务端实际执行的 PromQL 表达式。 }
+            unit: { type: string, description: 指标单位或原始样本说明。 }
+            resultType: { type: string, description: Prometheus 返回类型。 }
+            result: { type: array, items: {}, description: 即时查询的 Prometheus 原始样本。 }
+            history: { type: array, items: {}, description: 可选区间查询的 Prometheus 原始时间序列。 }
+          required: [name, promql, unit, resultType, result]
+          additionalProperties: true
+    required: [category, filters, metrics]
+    additionalProperties: true
+  annotations:
+    readOnlyHint: true
+    destructiveHint: false
+    idempotentHint: true
+    openWorldHint: true
+  _meta:
+    com.zhiwenxia/approval:
+      schemaVersion: 1
+      security:
+        riskLevel: low
+        approvalMode: none
+- name: query_http_metrics
+  title: 查询 HTTP 接口性能
+  description: 查询 gateway_http_requests_seconds Histogram 的请求 QPS、平均响应时间、P95 响应时间、5xx/未知状态 QPS 和窗口请求数。service、path、method 分别精确匹配 target_service、路由模板 path 和 HTTP 方法；namespace 筛选抓取目标 namespace 标签。rate 固定使用 5 分钟窗口；minutes 可选用于请求数统计及历史采样。平均值单位毫秒，P95 单位秒。只读。
+  inputSchema:
+    type: object
+    properties:
+      namespace:
+        description: 精确匹配 Prometheus 抓取目标 namespace 标签。
+        type: string
+        minLength: 1
+      service:
+        description: 精确匹配 HTTP 指标的 target_service 标签。
+        type: string
+        minLength: 1
+      path:
+        description: 精确匹配路由模板 path，例如 /orders/{id}。
+        type: string
+        minLength: 1
+      method:
+        description: 精确匹配 HTTP 方法，例如 GET 或 POST。
+        type: string
+        minLength: 1
+      minutes:
+        description: 可选历史窗口分钟数；同时用作窗口请求数的 increase 区间。
+        type: integer
+        minimum: 1
+        maximum: 1440
+      stepSeconds:
+        description: 历史采样间隔秒数，默认 60；仅在 minutes 已填写时生效。
+        type: integer
+        minimum: 15
+        maximum: 3600
+  outputSchema:
+    type: object
+    properties:
+      category:
+        type: string
+        description: 性能指标类别。
+      filters:
+        type: object
+        description: 本次调用的筛选和时间范围参数。
+      metrics:
+        type: array
+        description: 多项具名指标；每项包含单位、PromQL、即时样本和可选历史序列。
+        items:
+          type: object
+          properties:
+            name: { type: string, description: 指标展示名称。 }
+            promql: { type: string, description: 服务端实际执行的 PromQL 表达式。 }
+            unit: { type: string, description: 指标单位或原始样本说明。 }
+            resultType: { type: string, description: Prometheus 返回类型。 }
+            result: { type: array, items: {}, description: 即时查询的 Prometheus 原始样本。 }
+            history: { type: array, items: {}, description: 可选区间查询的 Prometheus 原始时间序列。 }
+          required: [name, promql, unit, resultType, result]
+          additionalProperties: true
+    required: [category, filters, metrics]
     additionalProperties: true
   annotations:
     readOnlyHint: true
@@ -554,7 +874,7 @@ examples:
         field: id
         reason: 必须为正整数
 implementationChanges:
-  - 服务按本文件发布 7 个 MCP Tool；每个 Tool 均在加载时使用 models/mtap-tool.schema.yaml 校验。
+  - 服务按本文件发布 11 个 MCP Tool；每个 Tool 均在加载时使用 models/mtap-tool.schema.yaml 校验。
   - Streamable HTTP 入口负责工具发现、调用、版本协商、结构化结果和 caller/resource 权限检查。
   - LangGraphServer 根据 MTAP 元数据编排工具执行策略；conditional 工具须按 defaultAction 处理无法判断的情况。元数据不能代替调用者身份授权。
   - 重启工具执行 Pod UID 条件删除；仅向受信任 LangGraphServer 发放 mcp:restart 权限。

@@ -1,3 +1,5 @@
+import CopyChartButton from "@/components/copy-chart-button";
+
 /** 绘制所选时间区间内各请求耗时分桶的数量直方图。
  * @param buckets 按耗时上限排序的互斥桶和请求数量。
  * @param minutes 统计区间长度，分钟。
@@ -14,8 +16,10 @@ export default function HttpLatencyHistogram({ buckets, minutes }: {
   const plotHeight = chart.height - chart.top - chart.bottom;
   const slotWidth = buckets.length ? plotWidth / buckets.length : plotWidth;
   const barWidth = Math.min(56, slotWidth * 0.62);
+  const copyText = [`图表：请求耗时直方图`, `查询范围：最近 ${minutes} 分钟`, "横坐标：请求耗时分桶", "纵坐标：该分桶内请求数量（个）", "请求耗时分桶\t请求数量（个）", ...buckets.map(bucket => `${bucket.name}\t${bucket.count}`)].join("\n");
 
   return <div className="http-latency-histogram">
+    <CopyChartButton text={copyText} />
     <div className="http-latency-histogram-heading">
       <div><h2>请求耗时直方图</h2><p>最近 {minutes === 10080 ? "7 天" : minutes === 1440 ? "24 小时" : `${minutes / 60} 小时`} · 柱高表示该耗时分桶内的请求数量</p></div>
     </div>

@@ -1,5 +1,6 @@
 import { JvmDetailPage } from "@/components/application-metrics";
 import { getJvmDetail, getPythonDetail } from "@/lib/prometheus/application-metrics";
+import { getApplicationPodLifecycle } from "@/lib/prometheus/application-deployments";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +14,12 @@ export default async function JvmPodDetailPage({ params, searchParams }: { param
   const requested = Number(search.minutes || 60);
   const minutes = [15, 60, 360, 1440].includes(requested) ? requested : 60;
   const kind = search.kind === "python" ? "python" : "jvm";
-  const metrics = kind === "python" ? await getPythonDetail(decodeURIComponent(namespace), decodeURIComponent(pod), minutes) : await getJvmDetail(decodeURIComponent(namespace), decodeURIComponent(pod), minutes);
-  return <JvmDetailPage kind={kind} namespace={decodeURIComponent(namespace)} pod={decodeURIComponent(pod)} metrics={metrics.metrics} history={metrics.history} start={metrics.start} end={metrics.end} step={metrics.step} minutes={minutes} updatedAt={new Date().toISOString()} />;
+  const decodedNamespace = decodeURIComponent(namespace);
+  const decodedPod = decodeURIComponent(pod);
+  const lifecycle = await getApplicationPodLifecycle(decodedNamespace, decodedPod, kind);
+  const endAt = lifecycle.active ? undefined : lifecycle.endedAt ?? undefined;
+  const metrics = kind === "python"
+    ? await getPythonDetail(decodedNamespace, decodedPod, minutes, endAt)
+    : await getJvmDetail(decodedNamespace, decodedPod, minutes, endAt);
+  return <JvmDetailPage kind={kind} namespace={decodedNamespace} pod={decodedPod} metrics={metrics.metrics} history={metrics.history} lifecycle={lifecycle} start={metrics.start} end={metrics.end} step={metrics.step} minutes={minutes} updatedAt={new Date().toISOString()} />;
 }

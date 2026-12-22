@@ -1,4 +1,5 @@
 import { HTTP_DURATION_BUCKET_LABELS } from "@/lib/chart";
+import CopyChartButton from "@/components/copy-chart-button";
 
 /** 绘制每个 step 内最高耗时桶的时间散点图。
  * @param points 有请求的 step 采样点，包含最高桶序号及桶内请求数量。
@@ -20,6 +21,7 @@ export default function HttpMaxBucketScatter({ points, bucketLabels, start, end,
   const plotWidth = chart.width - chart.left - chart.right;
   const plotHeight = chart.height - chart.top - chart.bottom;
   const span = Math.max(end - start, step);
+  const copyText = [`图表：Step 内最高耗时桶`, `查询范围：${new Date(start * 1000).toISOString()} 至 ${new Date(end * 1000).toISOString()}`, `采样间隔：${step} 秒`, "横坐标：采样时间（Unix 秒及上海时区）", "纵坐标：该 step 窗口内出现请求的最高耗时桶", "附加值：该 step 内请求数量", "时间（Unix 秒）\t时间（Asia/Shanghai）\t最高耗时桶序号\t最高耗时桶\t请求数量（个）", ...points.map(point => `${point.time}\t${formatTime(point.time)}\t${point.bucketIndex}\t${point.bucketLabel}\t${point.count}`)].join("\n");
   /** 将采样时间映射到 SVG 横坐标。
    * @param time Unix 秒时间戳。
    * @returns 图表内对应的横坐标。
@@ -38,6 +40,7 @@ export default function HttpMaxBucketScatter({ points, bucketLabels, start, end,
     timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
   });
   return <div className="http-max-bucket-scatter">
+    <CopyChartButton text={copyText} />
     <div className="http-max-bucket-heading">
       <div><h2>Step 内最高耗时桶</h2><p>横轴为时间 · 纵轴为该 step 窗口内出现请求的最高耗时桶 · step={step >= 60 ? `${step / 60} 分钟` : `${step} 秒`}</p></div>
     </div>

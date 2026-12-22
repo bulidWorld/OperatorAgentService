@@ -15,12 +15,14 @@ export async function GET(request: NextRequest) {
   const chart = params.get("chart") || "";
   const kind = params.get("kind") === "python" ? "python" : "jvm";
   const minutes = Number(params.get("minutes") || 60);
+  const requestedEnd = params.has("end") ? Number(params.get("end")) : undefined;
+  const end = requestedEnd === undefined ? undefined : Math.floor(requestedEnd);
   const allowedCharts = kind === "python" ? ["memory", "threads", "gcCount", "gcDuration", "loopLag"] : ["heap", "threads", "gcCount", "gcDuration"];
-  if (!namespace || !pod || ![15, 60, 360, 1440].includes(minutes) || !allowedCharts.includes(chart)) {
+  if (!namespace || !pod || ![15, 60, 360, 1440].includes(minutes) || !allowedCharts.includes(chart) || (end !== undefined && (!Number.isFinite(end) || end <= 0 || end > Math.floor(Date.now() / 1000)))) {
     return NextResponse.json({ error: "无效的查询参数" }, { status: 400 });
   }
   try {
-    const result = kind === "python" ? await getPythonTrend(namespace, pod, chart, minutes) : await getJvmTrend(namespace, pod, chart, minutes);
+    const result = kind === "python" ? await getPythonTrend(namespace, pod, chart, minutes, end) : await getJvmTrend(namespace, pod, chart, minutes, end);
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Prometheus 查询失败" }, { status: 502 });

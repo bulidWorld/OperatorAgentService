@@ -210,12 +210,13 @@ export async function getHttpRouteMaxBucketByStep(
  * @param namespace Pod 所属命名空间。
  * @param pod Pod 名称。
  * @param minutes 历史统计窗口，分钟。
+ * @param endAt 可选的历史窗口终点，Unix 秒；用于查看已结束 Pod。
  * @returns JVM 指标即时样本和历史统计序列。
  */
-export async function getJvmDetail(namespace: string, pod: string, minutes: number) {
+export async function getJvmDetail(namespace: string, pod: string, minutes: number, endAt?: number) {
   const selector = `namespace=${JSON.stringify(namespace)},pod=${JSON.stringify(pod)}`;
   const step = queryStep(minutes, "auto");
-  const end = Math.floor(Date.now() / 1000 / step) * step;
+  const end = Math.floor((endAt ?? Date.now() / 1000) / step) * step;
   const start = end - minutes * 60;
   const definitions: Record<string, string> = {
     "堆内存使用": `jvm_memory_used_bytes{${selector},area="heap"}`,
@@ -241,10 +242,15 @@ export async function getJvmDetail(namespace: string, pod: string, minutes: numb
     "JIT 编译耗时": `jvm_compilation_time_ms_total{${selector}}`,
     "Buffer 使用": `jvm_buffer_memory_used_bytes{${selector}}`,
   };
+  const historyDefinitions = {
+    ...definitions,
+    "GC 停顿次数": `increase(jvm_gc_pause_seconds_count{${selector}}[${step}s])`,
+    "GC 停顿耗时": `increase(jvm_gc_pause_seconds_sum{${selector}}[${step}s])`,
+  };
   const entries = await Promise.all(Object.entries(definitions).map(async ([name, expression]) => {
-    try { return [name, (await query(expression)).result] as const; } catch { return [name, []] as const; }
+    try { return [name, (await query(expression, end)).result] as const; } catch { return [name, []] as const; }
   }));
-  const history = await Promise.all(Object.entries(definitions).map(async ([name, expression]) => {
+  const history = await Promise.all(Object.entries(historyDefinitions).map(async ([name, expression]) => {
     try { return [name, (await queryRange(expression, start, end, step)).result] as const; } catch { return [name, []] as const; }
   }));
   return { metrics: Object.fromEntries(entries) as Record<string, Sample[]>, history: Object.fromEntries(history) as Record<string, Sample[]>, start, end, step };
@@ -254,12 +260,13 @@ export async function getJvmDetail(namespace: string, pod: string, minutes: numb
  * @param namespace Pod 所属命名空间。
  * @param pod Pod 名称。
  * @param minutes 历史统计窗口，分钟。
+ * @param endAt 可选的历史窗口终点，Unix 秒；用于查看已结束 Pod。
  * @returns Python 即时指标及对应的历史采样。
  */
-export async function getPythonDetail(namespace: string, pod: string, minutes: number) {
+export async function getPythonDetail(namespace: string, pod: string, minutes: number, endAt?: number) {
   const selector = `namespace=${JSON.stringify(namespace)},pod=${JSON.stringify(pod)},job="auto-test-service"`;
   const step = queryStep(minutes, "auto");
-  const end = Math.floor(Date.now() / 1000 / step) * step;
+  const end = Math.floor((endAt ?? Date.now() / 1000) / step) * step;
   const start = end - minutes * 60;
   const definitions: Record<string, string> = {
     "进程 RSS 内存": `process_resident_memory_bytes{${selector}}`,
@@ -277,10 +284,15 @@ export async function getPythonDetail(namespace: string, pod: string, minutes: n
     "GC 停顿次数": `increase(python_gc_duration_seconds_count{${selector}}[${minutes}m])`,
     "GC 停顿耗时": `increase(python_gc_duration_seconds_sum{${selector}}[${minutes}m])`,
   };
+  const historyDefinitions = {
+    ...definitions,
+    "GC 停顿次数": `increase(python_gc_duration_seconds_count{${selector}}[${step}s])`,
+    "GC 停顿耗时": `increase(python_gc_duration_seconds_sum{${selector}}[${step}s])`,
+  };
   const entries = await Promise.all(Object.entries(definitions).map(async ([name, expression]) => {
-    try { return [name, (await query(expression)).result] as const; } catch { return [name, []] as const; }
+    try { return [name, (await query(expression, end)).result] as const; } catch { return [name, []] as const; }
   }));
-  const history = await Promise.all(Object.entries(definitions).map(async ([name, expression]) => {
+  const history = await Promise.all(Object.entries(historyDefinitions).map(async ([name, expression]) => {
     try { return [name, (await queryRange(expression, start, end, step)).result] as const; } catch { return [name, []] as const; }
   }));
   return { metrics: Object.fromEntries(entries) as Record<string, Sample[]>, history: Object.fromEntries(history) as Record<string, Sample[]>, start, end, step };
@@ -291,12 +303,13 @@ export async function getPythonDetail(namespace: string, pod: string, minutes: n
  * @param pod Pod 名称。
  * @param chart 趋势图标识。
  * @param minutes 查询时间范围，单位为分钟。
+ * @param endAt 可选的历史窗口终点，Unix 秒。
  * @returns 指定趋势图的名称、时间序列和查询范围。
  */
-export async function getJvmTrend(namespace: string, pod: string, chart: string, minutes: number) {
+export async function getJvmTrend(namespace: string, pod: string, chart: string, minutes: number, endAt?: number) {
   const selector = `namespace=${JSON.stringify(namespace)},pod=${JSON.stringify(pod)}`;
   const step = queryStep(minutes, "auto");
-  const end = Math.floor(Date.now() / 1000 / step) * step;
+  const end = Math.floor((endAt ?? Date.now() / 1000) / step) * step;
   const start = end - minutes * 60;
   const definitions: Record<string, { name: string; expression: string }[]> = {
     heap: [
@@ -304,8 +317,8 @@ export async function getJvmTrend(namespace: string, pod: string, chart: string,
       { name: "堆内存提交", expression: `jvm_memory_committed_bytes{${selector},area="heap"}` },
     ],
     threads: [{ name: "线程总数", expression: `jvm_threads_live_threads{${selector}}` }],
-    gcCount: [{ name: "GC 停顿次数", expression: `increase(jvm_gc_pause_seconds_count{${selector}}[${minutes}m])` }],
-    gcDuration: [{ name: "GC 停顿耗时", expression: `increase(jvm_gc_pause_seconds_sum{${selector}}[${minutes}m])` }],
+    gcCount: [{ name: "GC 停顿次数", expression: `increase(jvm_gc_pause_seconds_count{${selector}}[${step}s])` }],
+    gcDuration: [{ name: "GC 停顿耗时", expression: `increase(jvm_gc_pause_seconds_sum{${selector}}[${step}s])` }],
   };
   const selected = definitions[chart];
   if (!selected) throw new Error("无效的趋势图类型");
@@ -325,18 +338,19 @@ export async function getJvmTrend(namespace: string, pod: string, chart: string,
  * @param pod Pod 名称。
  * @param chart 趋势图标识。
  * @param minutes 查询时间范围，分钟。
+ * @param endAt 可选的历史窗口终点，Unix 秒。
  * @returns 指定图表的序列及查询时间范围。
  */
-export async function getPythonTrend(namespace: string, pod: string, chart: string, minutes: number) {
+export async function getPythonTrend(namespace: string, pod: string, chart: string, minutes: number, endAt?: number) {
   const selector = `namespace=${JSON.stringify(namespace)},pod=${JSON.stringify(pod)},job="auto-test-service"`;
   const step = queryStep(minutes, "auto");
-  const end = Math.floor(Date.now() / 1000 / step) * step;
+  const end = Math.floor((endAt ?? Date.now() / 1000) / step) * step;
   const start = end - minutes * 60;
   const definitions: Record<string, { name: string; expression: string }[]> = {
     memory: [{ name: "进程 RSS 内存", expression: `process_resident_memory_bytes{${selector}}` }, { name: "进程虚拟内存", expression: `process_virtual_memory_bytes{${selector}}` }],
     threads: [{ name: "活动线程", expression: `python_threads_active{${selector}}` }, { name: "Asyncio 活动任务", expression: `python_asyncio_tasks_active{${selector}}` }],
-    gcCount: [{ name: "GC 停顿次数", expression: `increase(python_gc_duration_seconds_count{${selector}}[${minutes}m])` }],
-    gcDuration: [{ name: "GC 停顿耗时", expression: `increase(python_gc_duration_seconds_sum{${selector}}[${minutes}m])` }],
+    gcCount: [{ name: "GC 停顿次数", expression: `increase(python_gc_duration_seconds_count{${selector}}[${step}s])` }],
+    gcDuration: [{ name: "GC 停顿耗时", expression: `increase(python_gc_duration_seconds_sum{${selector}}[${step}s])` }],
     loopLag: [{ name: "事件循环延迟", expression: `python_event_loop_lag_seconds{${selector}}` }],
   };
   const selected = definitions[chart];

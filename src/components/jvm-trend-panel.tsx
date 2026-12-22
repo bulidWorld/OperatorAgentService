@@ -10,9 +10,9 @@ const RANGES = [15, 60, 360, 1440];
  * @param props 图表类型、实例信息、初始时间范围和图表展示配置。
  * @returns 可单独查询并刷新的 JVM 趋势面板。
  */
-export default function JvmTrendPanel({ namespace, pod, kind = "jvm", chart, minutes, title, description, unit, step, start, end, series }: {
+export default function JvmTrendPanel({ namespace, pod, kind = "jvm", chart, minutes, title, description, unit, step, start, end, fixedEnd, series }: {
   namespace: string; pod: string; kind?: "jvm" | "python"; chart: string; minutes: number; title: string; description: string;
-  unit: ChartUnit; step: number; start: number; end: number; series: ChartSeries[];
+  unit: ChartUnit; step: number; start: number; end: number; fixedEnd?: number; series: ChartSeries[];
 }) {
   const [range, setRange] = useState(minutes);
   const [currentSeries, setCurrentSeries] = useState(series);
@@ -31,6 +31,7 @@ export default function JvmTrendPanel({ namespace, pod, kind = "jvm", chart, min
     try {
       const basePath = window.location.pathname.split("/jvm/")[0];
       const params = new URLSearchParams({ namespace, pod, kind, chart, minutes: String(range) });
+      if (fixedEnd !== undefined) params.set("end", String(fixedEnd));
       const response = await fetch(`${basePath}/api/prometheus/jvm-trend?${params}`, { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "趋势数据查询失败");
